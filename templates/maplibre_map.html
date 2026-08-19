@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8" />
+    <title>Mapa MapLibre</title>
+    <link href="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.css" rel="stylesheet" />
+    <link href="https://unpkg.com/@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.js"></script>
+    <script src="https://unpkg.com/@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.js"></script>
+    <link href="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1.3.0/dist/maplibre-gl-geocoder.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <script src="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1.3.0/dist/maplibre-gl-geocoder.min.js"></script>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        .legend {
+            position: absolute;
+            bottom: 20px;
+            right: 10px;
+            background: #fff;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            padding: 10px 12px;
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+            z-index: 1;
+        }
+        .legend .item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .legend .color {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+            margin-right: 8px;
+            border: 1px solid #999;
+        }
+        .legend-title {
+            font-weight: bold;
+            margin-bottom: 6px;
+        }
+        .geocode-marker {
+            border: 2px solid #e66c37;
+        }
+        /* Esconde possíveis controles de geocoder do Leaflet (folium) caso existam no iframe */
+        .leaflet-control-geocoder {
+            display: none !important;
+        }
+        .leaflet-control-container {
+            display: none !important;
+        }
+        .mapbox-gl-draw_ctrl {
+            display: none !important;
+        }
+        .popup-content {
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+        }
+        .popup-content h4 {
+            margin: 0 0 6px 0;
+            font-size: 14px;
+        }
+        .toggle-panel {
+            position: absolute;
+            top: 12px;
+            left: 10px;
+            background: #fff;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            padding: 8px 10px;
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+            z-index: 2;
+            min-width: 180px;
+        }
+        .toggle-panel h4 {
+            margin: 0 0 6px 0;
+            font-size: 13px;
+        }
+        .toggle-item {
+            display: flex;
+            align-items: center;
+            margin: 4px 0;
+            gap: 6px;
+        }
+        .toggle-swatch {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            border: 1px solid #999;
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+        }
+        /* Tile switcher */
+        .tile-switcher {
+            position: absolute;
+            top: 12px;
+            right: 10px;
+            z-index: 3;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            background: #fff;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            padding: 6px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+            font-family: Arial, sans-serif;
+            font-size: 11px;
+        }
+        .tile-switcher .ts-title {
+            font-weight: bold;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #666;
+            margin-bottom: 2px;
+            text-align: center;
+        }
+        .tile-switcher .ts-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            background: #fff;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-size: 11px;
+            color: #333;
+            white-space: nowrap;
+        }
+        .tile-switcher .ts-btn:hover {
+            background: #f3f4f6;
+        }
+        .tile-switcher .ts-btn.active {
+            background: #E66C37;
+            color: #fff;
+            border-color: #E66C37;
+        }
+        .tile-switcher .ts-swatch {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            border: 1px solid #ccc;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="toggle-panel" id="objetos-control" style="display:none">
+        <h4>Objetos no mapa</h4>
+        <div class="toggle-item">
+            <input type="checkbox" id="toggle-posto_transformador">
+            <div class="toggle-swatch" style="background-image:url('{{ url_for('static', filename='images/trafo.png') }}')"></div>
+            <label for="toggle-posto_transformador">Posto transformador</label>
+        </div>
+        <div class="toggle-item">
+            <input type="checkbox" id="toggle-chave_faca">
+            <div class="toggle-swatch" style="background-image:url('{{ url_for('static', filename='images/faca.png') }}')"></div>
+            <label for="toggle-chave_faca">Chave faca</label>
+        </div>
+        <div class="toggle-item">
+            <input type="checkbox" id="toggle-chave_fusivel">
+            <div class="toggle-swatch" style="background-image:url('{{ url_for('static', filename='images/bf.png') }}')"></div>
+            <label for="toggle-chave_fusivel">Chave fusível</label>
+        </div>
+        <div class="toggle-item">
+            <input type="checkbox" id="toggle-ra">
+            <div class="toggle-swatch" style="background-image:url('{{ url_for('static', filename='images/ra.png') }}')"></div>
+            <label for="toggle-ra">Religador (RA)</label>
+        </div>
+        <div id="objetos-empty" style="display:none; color:#666; font-style:italic; margin-top:4px;">
+            Nenhum objeto para este município.
+        </div>
+    </div>
+    <!-- Telecom mode floating panel -->
+    <div id="telecom-panel" style="display:none;position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#fff;border-radius:10px;padding:12px 18px;box-shadow:0 4px 16px rgba(0,0,0,0.18);z-index:10;align-items:center;gap:12px;border:2px solid #2563eb;">
+        <i class="bi bi-diagram-2" style="color:#2563eb;font-size:18px"></i>
+        <span id="telecom-count" style="font-size:13px;font-weight:700;color:#1e3a8a">0 poste(s) no percurso</span>
+        <button onclick="finalizarRotaTelecom()" style="padding:6px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">✓ Finalizar Percurso</button>
+        <button onclick="cancelarTelecom()" style="padding:6px 12px;background:#f3f4f6;color:#374151;border:1px solid #d1d5db;border-radius:6px;font-size:12px;cursor:pointer;">✕ Cancelar</button>
+    </div>
+
+    <!-- Tile Switcher -->
+    <div class="tile-switcher" id="tile-switcher">
+        <div class="ts-title">Camada base</div>
+        <button class="ts-btn active" data-style="osm" onclick="switchTile('osm')">
+            <div class="ts-swatch" style="background:#a8d5a2"></div> OSM
+        </button>
+        <button class="ts-btn" data-style="white" onclick="switchTile('white')">
+            <div class="ts-swatch" style="background:#f5f5f5;border-color:#ddd"></div> Branco
+        </button>
+        <button class="ts-btn" data-style="dark" onclick="switchTile('dark')">
+            <div class="ts-swatch" style="background:#1a1a2e"></div> Dark
+        </button>
+        <button class="ts-btn" data-style="satellite" onclick="switchTile('satellite')">
+            <div class="ts-swatch" style="background:linear-gradient(135deg,#2d5016,#5a3d1a)"></div> Satélite
+        </button>
+    </div>
+
+    <div class="legend" id="legend" style="display:block">
+        <div class="legend-title">Situação dos postes</div>
+        <div class="item"><div class="color" style="background:#006400"></div>Disponível</div>
+        <div class="item"><div class="color" style="background:#DAA520"></div>Possível disponível</div>
+        <div class="item"><div class="color" style="background:#8B0000"></div>Indisponível</div>
+        <div class="item"><div class="color" style="background:#800080"></div>Particular</div>
+    </div>
+
+    <script>
+        const municipioNome = "{{ municipio }}";
+        const municipioFiltro = (municipioNome || "").toLowerCase();
+        const empresaFiltro = "{{ empresa }}";
+
+        const geojsonUrl = "{{ geojson_url }}";
+        const objetosUrl = "{{ objetos_url }}";
+        const isAllMode = !municipioNome;
+        const municipiosSlugsUrl = "{{ url_for('api_municipios_slugs') }}";
+
+        const STATUS_COLORS = {
+            disponivel: "#006400",
+            possivel_disponivel: "#DAA520",
+            indisponivel: "#8B0000",
+            particular: "#800080"
+        };
+
+        const STATUS_LABEL = {
+            disponivel: "DISPONÍVEL",
+            possivel_disponivel: "POSSÍVEL DISPONÍVEL",
+            indisponivel: "INDISPONÍVEL",
+            particular: "PARTICULAR"
+        };
+
+        const OBJETO_COLORS = {
+            posto_transformador: "#FF6B35",
+            chave_faca: "#4ECDC4",
+            chave_fusivel: "#45B7D1",
+            ra: "#96CEB4"
+        };
+
+        const OBJETO_ICONS = {
+            posto_transformador: "{{ url_for('static', filename='images/trafo.png') }}",
+            chave_faca: "{{ url_for('static', filename='images/faca.png') }}",
+            chave_fusivel: "{{ url_for('static', filename='images/bf.png') }}",
+            ra: "{{ url_for('static', filename='images/ra.png') }}"
+        };
+
+        const OBJETO_LAYERS = [
+            { id: "obj-posto-transformador", tipo: "posto_transformador", label: "Posto transformador" },
+            { id: "obj-chave-faca", tipo: "chave_faca", label: "Chave faca" },
+            { id: "obj-chave-fusivel", tipo: "chave_fusivel", label: "Chave fusível" },
+            { id: "obj-ra", tipo: "ra", label: "RA" }
+        ];
+
+        const TILE_SOURCES = {
+            osm: {
+                type: "raster",
+                tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+                tileSize: 256,
+                attribution: "© OpenStreetMap contributors"
+            },
+            white: {
+                type: "raster",
+                tiles: ["https://cartodb-basemaps-a.global.ssl.fastly.net/light_all/{z}/{x}/{y}@2x.png"],
+                tileSize: 256,
+                attribution: "© CartoDB"
+            },
+            dark: {
+                type: "raster",
+                tiles: ["https://cartodb-basemaps-a.global.ssl.fastly.net/dark_all/{z}/{x}/{y}@2x.png"],
+                tileSize: 256,
+                attribution: "© CartoDB"
+            },
+            satellite: {
+                type: "raster",
+                tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+                tileSize: 256,
+                attribution: "© Esri"
+            }
+        };
+
+        let currentTile = 'osm';
+
+        function switchTile(tileKey) {
+            if (tileKey === currentTile) return;
+            // Remove old base source + layer
+            if (map.getLayer('base-tiles')) map.removeLayer('base-tiles');
+            if (map.getSource('base-tiles')) map.removeSource('base-tiles');
+            // Add new base source + layer
+            map.addSource('base-tiles', TILE_SOURCES[tileKey]);
+            // Insert below all other layers
+            const firstLayerId = map.getStyle().layers.find(l => l.id !== 'base-tiles');
+            map.addLayer({ id: 'base-tiles', type: 'raster', source: 'base-tiles' }, firstLayerId ? firstLayerId.id : undefined);
+            // Move base layer to bottom
+            const layers = map.getStyle().layers;
+            if (layers.length > 1 && layers[0].id !== 'base-tiles') {
+                map.moveLayer('base-tiles', layers[0].id);
+            }
+            currentTile = tileKey;
+            // Update buttons
+            document.querySelectorAll('.tile-switcher .ts-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.style === tileKey);
+            });
+        }
+
+        const map = new maplibregl.Map({
+            container: 'map',
+            style: {
+                version: 8,
+                glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+                sources: {
+                    "base-tiles": TILE_SOURCES.osm,
+                    "pontos": {
+                        "type": "geojson",
+                        "data": isAllMode ? {type:'FeatureCollection',features:[]} : geojsonUrl
+                    }
+                },
+                layers: [
+                    { "id": "base-tiles", "type": "raster", "source": "base-tiles" },
+                    {
+                        "id": "pontos-circle",
+                        "type": "circle",
+                        "source": "pontos",
+                        "layout": { "visibility": "visible" },
+                        "paint": {
+                            "circle-radius": 4,
+                            "circle-color": [
+                                "case",
+                                    /* Particular sempre roxo */
+                                    ["==", ["downcase", ["to-string", ["coalesce", ["get", "status"], ""]]], "particular"], STATUS_COLORS.particular,
+                                    /* Demais: calcula pela quantidade de ocupantes */
+                                    ["<=", ["to-number", ["coalesce", ["get", "qtd_empresas_ocupantes"], ["get", "qtd_empresas"], 0]], 4], STATUS_COLORS.disponivel,
+                                    ["==", ["to-number", ["coalesce", ["get", "qtd_empresas_ocupantes"], ["get", "qtd_empresas"], 0]], 5], STATUS_COLORS.possivel_disponivel,
+                                    STATUS_COLORS.indisponivel
+                            ],
+                            "circle-stroke-width": 0.8,
+                            "circle-stroke-color": "#ffffff",
+                            "circle-opacity": 0.85
+                        }
+                    }
+                ]
+            },
+            center: [-47.45, -23.5],
+            zoom: 10
+        });
+
+        map.addControl(new maplibregl.NavigationControl());
+        const drawStyles = [
+            {
+                id: 'gl-draw-polygon-fill-inactive',
+                type: 'fill',
+                filter: ['all', ['==', '$type', 'Polygon'], ['!=', 'active', 'true']],
+                paint: { 'fill-color': '#cfe8ff', 'fill-opacity': 0.35 }
+            },
+            {
+                id: 'gl-draw-polygon-fill-active',
+                type: 'fill',
+                filter: ['all', ['==', '$type', 'Polygon'], ['==', 'active', 'true']],
+                paint: { 'fill-color': '#cfe8ff', 'fill-opacity': 0.4 }
+            },
+            {
+                id: 'gl-draw-polygon-stroke-inactive',
+                type: 'line',
+                filter: ['all', ['==', '$type', 'Polygon'], ['!=', 'active', 'true']],
+                paint: { 'line-color': '#1c64f2', 'line-width': 3 }
+            },
+            {
+                id: 'gl-draw-polygon-stroke-active',
+                type: 'line',
+                filter: ['all', ['==', '$type', 'Polygon'], ['==', 'active', 'true']],
+                paint: { 'line-color': '#1c64f2', 'line-width': 3 }
+            },
+            {
+                id: 'gl-draw-polygon-midpoint',
+                type: 'circle',
+                filter: ['all', ['==', '$type', 'Point'], ['==', 'meta', 'midpoint']],
+                paint: { 'circle-radius': 4, 'circle-color': '#1c64f2', 'circle-opacity': 0.7 }
+            },
+            {
+                id: 'gl-draw-point-vertex-active',
+                type: 'circle',
+                filter: ['all', ['==', '$type', 'Point'], ['==', 'meta', 'vertex'], ['==', 'active', 'true']],
+                paint: { 'circle-radius': 7, 'circle-color': '#E66C37', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 }
+            },
+            {
+                id: 'gl-draw-point-vertex-inactive',
+                type: 'circle',
+                filter: ['all', ['==', '$type', 'Point'], ['==', 'meta', 'vertex'], ['!=', 'active', 'true']],
+                paint: { 'circle-radius': 6, 'circle-color': '#1c64f2', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 }
+            },
+            {
+                id: 'gl-draw-line-active',
+                type: 'line',
+                filter: ['all', ['==', '$type', 'LineString'], ['==', 'active', 'true']],
+                paint: { 'line-color': '#1c64f2', 'line-width': 2, 'line-dasharray': [2, 2] }
+            },
+            {
+                id: 'gl-draw-line-inactive',
+                type: 'line',
+                filter: ['all', ['==', '$type', 'LineString'], ['!=', 'active', 'true']],
+                paint: { 'line-color': '#1c64f2', 'line-width': 2, 'line-dasharray': [2, 2] }
+            }
+        ];
+        const drawControl = new MapboxDraw({
+            displayControlsDefault: false,
+            defaultMode: 'simple_select',
+            styles: drawStyles
+        });
+        map.addControl(drawControl);
+
+        const SELECTED_SOURCE_ID = 'selected-pontos-source';
+        const SELECTED_LAYER_ID = 'selected-pontos-layer';
+        let pendingSelectedPoints = null;
+
+        function buildSelectionGeoJSON(pontos = []) {
+            const features = (pontos || []).map(ponto => {
+                const lat = Number(ponto.lat);
+                const lng = Number(ponto.lng);
+                if (Number.isNaN(lat) || Number.isNaN(lng)) {
+                    return null;
+                }
+
+                return {
+                    type: 'Feature',
+                    geometry: {
+                        type: 'Point',
+                        coordinates: [lng, lat]
+                    },
+                    properties: {
+                        id: ponto.id || ''
+                    }
+                };
+            }).filter(Boolean);
+
+            return {
+                type: 'FeatureCollection',
+                features: features
+            };
+        }
+
+        function ensureSelectionLayer() {
+            if (map.getSource(SELECTED_SOURCE_ID)) {
+                return;
+            }
+
+            map.addSource(SELECTED_SOURCE_ID, {
+                type: 'geojson',
+                data: buildSelectionGeoJSON([])
+            });
+
+            map.addLayer({
+                id: SELECTED_LAYER_ID,
+                type: 'circle',
+                source: SELECTED_SOURCE_ID,
+                paint: {
+                    'circle-radius': 8,
+                    'circle-color': '#0d6efd',
+                    'circle-stroke-color': '#0a3c8f',
+                    'circle-stroke-width': 2,
+                    'circle-opacity': 0.92
+                }
+            });
+        }
+
+        function atualizarSelecaoMap(pontos = []) {
+            if (!map.isStyleLoaded() || !map.getSource(SELECTED_SOURCE_ID)) {
+                pendingSelectedPoints = pontos;
+                return;
+            }
+
+            const source = map.getSource(SELECTED_SOURCE_ID);
+            source.setData(buildSelectionGeoJSON(pontos));
+        }
+
+        // ======================== TELECOM MODE ========================
+        let telecomMode = false;
+        let telecomWaypoints = [];
+        let telecomProjectInfo = null;
+
+        function startTelecomMode(projectInfo) {
+            telecomMode = true;
+            telecomProjectInfo = projectInfo || {};
+            telecomWaypoints = [];
+            map.getCanvas().style.cursor = 'crosshair';
+            const panel = document.getElementById('telecom-panel');
+            if (panel) panel.style.display = 'flex';
+            updateTelecomCount();
+
+            if (!map.getSource('telecom-route')) {
+                map.addSource('telecom-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+                map.addLayer({ id: 'telecom-line', type: 'line', source: 'telecom-route',
+                    filter: ['==', '$type', 'LineString'],
+                    paint: { 'line-color': '#2563eb', 'line-width': 3, 'line-dasharray': [3, 1] } });
+                map.addLayer({ id: 'telecom-points', type: 'circle', source: 'telecom-route',
+                    filter: ['==', '$type', 'Point'],
+                    paint: { 'circle-radius': 9, 'circle-color': '#2563eb', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5, 'circle-opacity': 0.95 } });
+            }
+        }
+
+        function stopTelecomMode() {
+            telecomMode = false;
+            telecomWaypoints = [];
+            telecomProjectInfo = null;
+            map.getCanvas().style.cursor = '';
+            const panel = document.getElementById('telecom-panel');
+            if (panel) panel.style.display = 'none';
+            if (map.getSource('telecom-route')) {
+                map.getSource('telecom-route').setData({ type: 'FeatureCollection', features: [] });
+            }
+        }
+
+        function updateTelecomCount() {
+            const el = document.getElementById('telecom-count');
+            if (el) el.textContent = `${telecomWaypoints.length} poste(s) no percurso`;
+        }
+
+        function updateTelecomRoute() {
+            if (!map.getSource('telecom-route')) return;
+            const features = [];
+            telecomWaypoints.forEach(wp => {
+                features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [wp.lng, wp.lat] }, properties: { id: wp.id } });
+            });
+            if (telecomWaypoints.length >= 2) {
+                features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: telecomWaypoints.map(wp => [wp.lng, wp.lat]) }, properties: {} });
+            }
+            map.getSource('telecom-route').setData({ type: 'FeatureCollection', features });
+            updateTelecomCount();
+        }
+
+        function finalizarRotaTelecom() {
+            if (telecomWaypoints.length < 1) { alert('Adicione pelo menos 1 poste ao percurso.'); return; }
+            if (window.parent) {
+                window.parent.postMessage({ action: 'telecomRouteComplete', waypoints: telecomWaypoints, projectInfo: telecomProjectInfo }, '*');
+            }
+            stopTelecomMode();
+        }
+
+        function cancelarTelecom() {
+            stopTelecomMode();
+            if (window.parent) window.parent.postMessage({ action: 'telecomCancelled' }, '*');
+        }
+
+        let lastPolygonNotification = 0;
+        const MIN_POLYGON_INTERVAL = 1100;
+
+        // ======================== CUSTOM SHAPE DRAWING ========================
+        let currentShapeMode = ''; // 'polygon', 'rectangle', 'circle'
+        let shapeDrawing = false;  // is currently dragging for rect/circle
+        let shapeStart = null;     // {lng, lat} start of drag
+
+        function createCirclePolygon(center, radiusKm, points) {
+            points = points || 64;
+            const coords = [];
+            const distanceX = radiusKm / (111.32 * Math.cos(center.lat * Math.PI / 180));
+            const distanceY = radiusKm / 110.574;
+            for (let i = 0; i < points; i++) {
+                const theta = (i / points) * (2 * Math.PI);
+                const x = distanceX * Math.cos(theta);
+                const y = distanceY * Math.sin(theta);
+                coords.push([center.lng + x, center.lat + y]);
+            }
+            coords.push(coords[0]); // close ring
+            return coords;
+        }
+
+        function createRectCoords(p1, p2) {
+            return [
+                [p1.lng, p1.lat],
+                [p2.lng, p1.lat],
+                [p2.lng, p2.lat],
+                [p1.lng, p2.lat],
+                [p1.lng, p1.lat]
+            ];
+        }
+
+        function haversineKm(a, b) {
+            const R = 6371;
+            const dLat = (b.lat - a.lat) * Math.PI / 180;
+            const dLon = (b.lng - a.lng) * Math.PI / 180;
+            const sa = Math.sin(dLat / 2), sb = Math.sin(dLon / 2);
+            const h = sa * sa + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * sb * sb;
+            return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+        }
+
+        function ensurePreviewSource() {
+            if (!map.getSource('shape-preview')) {
+                map.addSource('shape-preview', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+                map.addLayer({ id: 'shape-preview-fill', type: 'fill', source: 'shape-preview', paint: { 'fill-color': '#cfe8ff', 'fill-opacity': 0.35 } });
+                map.addLayer({ id: 'shape-preview-line', type: 'line', source: 'shape-preview', paint: { 'line-color': '#1c64f2', 'line-width': 3 } });
+            }
+        }
+
+        function updatePreview(coords) {
+            ensurePreviewSource();
+            map.getSource('shape-preview').setData({
+                type: 'Feature',
+                geometry: { type: 'Polygon', coordinates: [coords] }
+            });
+        }
+
+        function clearPreview() {
+            if (map.getSource('shape-preview')) {
+                map.getSource('shape-preview').setData({ type: 'FeatureCollection', features: [] });
+            }
+        }
+
+        function sendShapePolygon(coords) {
+            // coords is [[lng,lat], ...] ring
+            const polygon = coords.slice(0, -1).map(c => ({ lat: c[1], lng: c[0] }));
+            if (polygon.length >= 3) {
+                notifyDashboardPolygon(polygon);
+            }
+        }
+
+        function onShapeMouseDown(e) {
+            if (currentShapeMode !== 'rectangle' && currentShapeMode !== 'circle') return;
+            e.preventDefault();
+            shapeDrawing = true;
+            shapeStart = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+            map.dragPan.disable();
+        }
+
+        function onShapeMouseMove(e) {
+            if (!shapeDrawing || !shapeStart) return;
+            const cur = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+            let coords;
+            if (currentShapeMode === 'rectangle') {
+                coords = createRectCoords(shapeStart, cur);
+            } else if (currentShapeMode === 'circle') {
+                const radius = haversineKm(shapeStart, cur);
+                coords = createCirclePolygon(shapeStart, radius);
+            }
+            if (coords) updatePreview(coords);
+        }
+
+        function onShapeMouseUp(e) {
+            if (!shapeDrawing || !shapeStart) return;
+            shapeDrawing = false;
+            map.dragPan.enable();
+            const cur = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+            let coords;
+            if (currentShapeMode === 'rectangle') {
+                coords = createRectCoords(shapeStart, cur);
+            } else if (currentShapeMode === 'circle') {
+                const radius = haversineKm(shapeStart, cur);
+                coords = createCirclePolygon(shapeStart, Math.max(radius, 0.01));
+            }
+            if (coords && coords.length >= 4) {
+                sendShapePolygon(coords);
+            }
+            clearPreview();
+            shapeStart = null;
+            map.getCanvas().style.cursor = '';
+            currentShapeMode = '';
+        }
+
+        function attachShapeHandlers() {
+            map.on('mousedown', onShapeMouseDown);
+            map.on('mousemove', onShapeMouseMove);
+            map.on('mouseup', onShapeMouseUp);
+        }
+
+        function detachShapeHandlers() {
+            map.off('mousedown', onShapeMouseDown);
+            map.off('mousemove', onShapeMouseMove);
+            map.off('mouseup', onShapeMouseUp);
+            if (shapeDrawing) {
+                map.dragPan.enable();
+                shapeDrawing = false;
+            }
+            shapeStart = null;
+            clearPreview();
+        }
+
+        let geocodeMarker = null;
+        let lastSearchQuery = '';
+
+        const avisarResultadoGeocoder = (success, payload = {}) => {
+            try {
+                if (window.parent) {
+                    window.parent.postMessage({ action: 'geocoder:result', success, ...payload }, '*');
+                }
+            } catch (err) {
+                console.warn('Falha ao notificar resultado do geocoder:', err);
+            }
+        };
+
+        const destacarCoordenada = (lng, lat, label) => {
+            map.flyTo({ center: [lng, lat], zoom: 16 });
+
+            if (geocodeMarker) {
+                geocodeMarker.remove();
+            }
+            geocodeMarker = new maplibregl.Marker({ color: "#E66C37" })
+                .setLngLat([lng, lat])
+                .addTo(map);
+
+            if (label) {
+                new maplibregl.Popup({ offset: 8 })
+                    .setLngLat([lng, lat])
+                    .setText(label)
+                    .addTo(map);
+            }
+        };
+
+        const geocodingService = {
+            forwardGeocode: async (config) => {
+                const query = (config.query || '').trim();
+                if (!query) {
+                    return { type: 'FeatureCollection', features: [] };
+                }
+                const limit = config.limit || 5;
+                const url = `https://nominatim.openstreetmap.org/search?format=geojson&limit=${limit}&addressdetails=1&q=${encodeURIComponent(query)}`;
+                const response = await fetch(url, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'User-Agent': 'mapa-login/1.0'
+                    }
+                });
+                const data = await response.json();
+                const features = (data.features || []).map((feature, idx) => {
+                    const center = feature.geometry && feature.geometry.coordinates;
+                    return {
+                        type: 'Feature',
+                        geometry: feature.geometry,
+                        properties: feature.properties || {},
+                        center: center,
+                        place_name: (feature.properties && feature.properties.display_name) || query,
+                        text: (feature.properties && feature.properties.display_name) || query,
+                        relevance: feature.properties && feature.properties.importance ? feature.properties.importance : 1 - idx * 0.01
+                    };
+                });
+                return { type: 'FeatureCollection', features };
+            }
+        };
+
+       const geocoder = new MaplibreGeocoder(geocodingService, {
+            maplibregl: maplibregl,
+            marker: false,
+            showResultsWhileTyping: false,
+            flyTo: false,
+            placeholder: 'Buscar endereço...'
+        });
+      
+        // Identifica o controle para comandos externos (navbar)
+        const geocoderContainer = geocoder.container || geocoder._container;
+        if (geocoderContainer) {
+            geocoderContainer.id = "maplibre-geocoder-control";
+        }
+
+        const aplicarResultadoGeocode = (feature) => {
+            if (!feature) {
+                avisarResultadoGeocoder(false, { message: 'Endereço não encontrado.' });
+                return;
+            }
+            const coords = feature.center || (feature.geometry && feature.geometry.coordinates);
+            if (!Array.isArray(coords) || coords.length < 2) {
+                avisarResultadoGeocoder(false, { message: 'Resultado sem coordenadas.' });
+                return;
+            }
+            const [lon, lat] = coords;
+            destacarCoordenada(lon, lat, feature.place_name || feature.text || (feature.properties && feature.properties.display_name));
+            avisarResultadoGeocoder(true, { lat, lng: lon, label: feature.place_name || feature.text });
+            lastSearchQuery = '';
+        };
+
+        geocoder.on('result', (ev) => aplicarResultadoGeocode(ev.result));
+
+        async function buscarEnderecoNoMapa(query) {
+            lastSearchQuery = query;
+            try {
+                const resultado = await geocodingService.forwardGeocode({ query, limit: 5 });
+                const feature = (resultado.features || [])[0];
+                if (feature) {
+                    aplicarResultadoGeocode(feature);
+                } else {
+                    avisarResultadoGeocoder(false, { message: 'Endereço não encontrado.', query });
+                }
+            } catch (error) {
+                console.error('Erro ao usar geocoder MapLibre:', error);
+                avisarResultadoGeocoder(false, { message: 'Erro ao buscar endereço.', query });
+            }
+        }
+
+        function aplicarFiltros() {
+            const filtros = [];
+            if (empresaFiltro) {
+                filtros.push([
+                    ">=",
+                    ["index-of", ", " + empresaFiltro + ",", ["concat", ", ", ["to-string", ["coalesce", ["get", "empresas_ocupantes"], ""]], ","]],
+                    0
+                ]);
+            }
+            if (municipioFiltro) {
+                filtros.push(["==", ["downcase", ["to-string", ["coalesce", ["get", "municipio"], ""]]], municipioFiltro]);
+            }
+            if (filtros.length) {
+                map.setFilter("pontos-circle", ["all", ...filtros]);
+            } else {
+                map.setFilter("pontos-circle", null);
+            }
+        }
+
+        function atualizarVisibilidadeObjetos() {
+            OBJETO_LAYERS.forEach(({ id, tipo }) => {
+                const checkbox = document.getElementById(`toggle-${tipo}`);
+                if (!checkbox) return;
+                const visibilidade = checkbox.checked ? "visible" : "none";
+                if (map.getLayer(id)) {
+                    map.setLayoutProperty(id, "visibility", visibilidade);
+                }
+            });
+        }
+
+        function adicionarObjetosNoMapa() {
+            const painel = document.getElementById("objetos-control");
+            const avisoVazio = document.getElementById("objetos-empty");
+
+            if (!objetosUrl) {
+                painel.style.display = "none";
+                return Promise.resolve();
+            }
+
+            if (map.getSource('objetos')) {
+                return Promise.resolve();
+            }
+
+            return fetch(objetosUrl)
+                .then(resp => {
+                    if (!resp.ok) throw new Error("geojson objetos nao encontrado");
+                    return resp.json();
+                })
+                .then(async objData => {
+                    if (!objData.features || !objData.features.length) {
+                        avisoVazio.style.display = "block";
+                        return;
+                    }
+
+                    // Garante que os ícones estejam carregados antes de criar as camadas.
+                    // Reduzimos o pixelRatio para que PNGs grandes não ocupem o mapa todo.
+                    await Promise.all(Object.entries(OBJETO_ICONS).map(([tipo, url]) => {
+                        return new Promise((resolve, reject) => {
+                            const imageId = `icon-${tipo}`;
+                            if (map.hasImage(imageId)) {
+                                resolve();
+                                return;
+                            }
+                            map.loadImage(url, (error, image) => {
+                                if (error) {
+                                    reject(error);
+                                    return;
+                                }
+
+                                // Ajusta o pixelRatio para "normalizar" a imagem a ~28px.
+                                const targetSizePx = 28;
+                                const biggestSide = Math.max(image.width, image.height);
+                                const pixelRatio = Math.max(1, biggestSide / targetSizePx);
+
+                                map.addImage(imageId, image, { pixelRatio });
+                                resolve();
+                            });
+                        });
+                    }));
+
+                    map.addSource("objetos", {
+                        type: "geojson",
+                        data: objData
+                    });
+
+                    OBJETO_LAYERS.forEach(({ id, tipo }) => {
+                        let layerFilter = ["==", ["get", "tipo"], tipo];
+                        if (municipioFiltro) {
+                            layerFilter = ["all", layerFilter, ["==", ["downcase", ["to-string", ["coalesce", ["get", "municipio"], ""]]], municipioFiltro]];
+                        }
+
+                        map.addLayer({
+                            id,
+                            type: "symbol",
+                            source: "objetos",
+                            filter: layerFilter,
+                            layout: {
+                                visibility: "none",
+                                "icon-image": `icon-${tipo}`,
+                                // Escala dos ícones (após normalizar pixelRatio)
+                                "icon-size": [
+                                    "interpolate",
+                                    ["linear"], ["zoom"],
+                                    5, 0.25,
+                                    10, 0.5,
+                                    14, 0.75,
+                                    18, 0.95
+                                ],
+                                "icon-allow-overlap": true,
+                                "icon-ignore-placement": true,
+                                "icon-anchor": "center",
+                                "icon-padding": 0
+                            }
+                        });
+                    });
+
+                    atualizarVisibilidadeObjetos();
+                })
+                .catch(() => {
+                    painel.style.display = "none";
+                });
+        }
+
+        // ======================== PROGRESSIVE LOADING ========================
+        let allFeatures = [];
+
+        async function loadAllMunicipiosProgressively() {
+            try {
+                const resp = await fetch(municipiosSlugsUrl);
+                const data = await resp.json();
+                const slugs = data.slugs || [];
+                allFeatures = [];
+
+                const BATCH_SIZE = 5;
+                for (let i = 0; i < slugs.length; i += BATCH_SIZE) {
+                    const batch = slugs.slice(i, i + BATCH_SIZE);
+                    const promises = batch.map(slug =>
+                        fetch(`/geojson/${encodeURIComponent(slug)}.geojson`)
+                            .then(r => r.ok ? r.json() : null)
+                            .catch(() => null)
+                    );
+                    const results = await Promise.all(promises);
+                    for (const gjson of results) {
+                        if (gjson && gjson.features) {
+                            allFeatures = allFeatures.concat(gjson.features);
+                        }
+                    }
+                    const src = map.getSource('pontos');
+                    if (src) {
+                        src.setData({type: 'FeatureCollection', features: allFeatures});
+                    }
+                }
+                if (allFeatures.length) {
+                    const coords = allFeatures
+                        .filter(f => f.geometry && f.geometry.coordinates)
+                        .map(f => f.geometry.coordinates);
+                    if (coords.length) {
+                        const lngs = coords.map(c => c[0]);
+                        const lats = coords.map(c => c[1]);
+                        map.fitBounds(
+                            [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
+                            { padding: 40 }
+                        );
+                    }
+                }
+            } catch (err) {
+                console.error('Erro no carregamento progressivo:', err);
+            }
+        }
+
+        map.on("load", () => {
+            aplicarFiltros();
+            ensureSelectionLayer();
+            if (pendingSelectedPoints !== null) {
+                atualizarSelecaoMap(pendingSelectedPoints);
+                pendingSelectedPoints = null;
+            }
+
+            if (isAllMode) {
+                loadAllMunicipiosProgressively().then(() => {
+                    adicionarObjetosNoMapa();
+                });
+            } else {
+                fetch("{{ url_for('get_data') }}", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ 
+                        municipio: municipioNome,
+                        empresa: empresaFiltro
+                    })
+                })
+                .then(resp => resp.ok ? resp.json() : Promise.reject("erro"))
+                .then(data => {
+                    if (data && data.pontos && data.pontos.length) {
+                        const lats = data.pontos.map(p => p.lat);
+                        const lngs = data.pontos.map(p => p.lng || p.lon);
+                        const minLat = Math.min(...lats);
+                        const maxLat = Math.max(...lats);
+                        const minLng = Math.min(...lngs);
+                        const maxLng = Math.max(...lngs);
+                        map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 40 });
+                    }
+                    adicionarObjetosNoMapa();
+                })
+                .catch(() => {
+                    adicionarObjetosNoMapa();
+                });
+            }
+
+            // Liga os eventos de checkboxes depois que o mapa estiver pronto
+            OBJETO_LAYERS.forEach(({ tipo }) => {
+                const checkbox = document.getElementById(`toggle-${tipo}`);
+                if (checkbox) {
+                    checkbox.addEventListener("change", atualizarVisibilidadeObjetos);
+                }
+            });
+        });
+
+        // Telecom click handler (general map click for non-pole clicks)
+        map.on("click", (e) => {
+            if (!telecomMode) return;
+            const feats = map.queryRenderedFeatures(e.point, { layers: ['pontos-circle'] });
+            if (feats.length > 0) {
+                const props = feats[0].properties || {};
+                const coords = feats[0].geometry.coordinates;
+                telecomWaypoints.push({ id: props.id || '', lat: coords[1], lng: coords[0] });
+                updateTelecomRoute();
+            } else {
+                // Flash map canvas briefly to indicate invalid click
+                const canvas = map.getCanvas();
+                canvas.style.outline = '2px solid #ef4444';
+                setTimeout(() => { canvas.style.outline = ''; }, 300);
+            }
+        });
+
+        map.on("click", "pontos-circle", (e) => {
+            if (telecomMode) return; // handled above
+            const props = e.features[0].properties || {};
+            const statusKey = (props.status || '').toLowerCase();
+            const ocup = Number(props.qtd_empresas_ocupantes || props.qtd_empresas || 0);
+            const statusLabel = statusKey === 'particular'
+                ? STATUS_LABEL.particular
+                : ocup <= 4
+                    ? STATUS_LABEL.disponivel
+                    : ocup === 5
+                        ? STATUS_LABEL.possivel_disponivel
+                        : STATUS_LABEL.indisponivel;
+            const popupHtml = `
+                <div class="popup-content">
+                    <h4>ID: ${props.id || ''}</h4>
+                    <div><strong>Status:</strong> ${statusLabel}</div>
+                    <div><strong>Empresa:</strong> ${props.empresa || 'N/A'}</div>
+                    <div><strong>Municipio:</strong> ${props.municipio || municipioNome || '-'}</div>
+                    <div><strong>Ocupantes:</strong> ${props.qtd_empresas_ocupantes || props.qtd_empresas || 0}</div>
+                    <button style="margin-top:6px;padding:6px 10px;background:#E66C37;border:none;color:#fff;border-radius:4px;cursor:pointer;"
+                        onclick="window.parent && window.parent.mostrarDetalhes ? window.parent.mostrarDetalhes('${props.id}') : null;">
+                        Ver detalhes
+                    </button>
+                </div>
+            `;
+            new maplibregl.Popup({ offset: 8 })
+                .setLngLat(e.lngLat)
+                .setHTML(popupHtml)
+                .addTo(map);
+        });
+
+        map.on("mouseenter", "pontos-circle", () => {
+            map.getCanvas().style.cursor = "pointer";
+        });
+        map.on("mouseleave", "pontos-circle", () => {
+            map.getCanvas().style.cursor = "";
+        });
+
+        function extractPolygonCoords(feature) {
+            if (!feature || !feature.geometry || feature.geometry.type !== "Polygon") {
+                return [];
+            }
+            const ring = (feature.geometry.coordinates && feature.geometry.coordinates[0]) || [];
+            const polygon = ring
+                .map(coord => ({
+                    lat: coord[1],
+                    lng: coord[0]
+                }))
+                .filter(coord => !Number.isNaN(coord.lat) && !Number.isNaN(coord.lng));
+
+            if (polygon.length > 1) {
+                const first = polygon[0];
+                const last = polygon[polygon.length - 1];
+                if (Math.abs(first.lat - last.lat) < 1e-9 && Math.abs(first.lng - last.lng) < 1e-9) {
+                    polygon.pop();
+                }
+            }
+
+            return polygon;
+        }
+
+        function notifyDashboardPolygon(polygonCoords) {
+            if (!polygonCoords.length) return;
+            // When in telecom mode, treat polygon as a pole-selection area for the route
+            if (telecomMode) {
+                const added = adicionarPostesDoPoligonoAoTelecom(polygonCoords, null);
+                if (added === 0) {
+                    const canvas = map.getCanvas();
+                    const prev = canvas.style.boxShadow;
+                    canvas.style.boxShadow = 'inset 0 0 0 3px #ef4444';
+                    setTimeout(() => { canvas.style.boxShadow = prev; }, 300);
+                }
+                return;
+            }
+            if (window.parent) {
+                window.parent.postMessage({
+                    action: 'polygonDrawn',
+                    polygon: polygonCoords
+                }, '*');
+            }
+        }
+
+        function resetDrawingState() {
+            if (!drawControl) return;
+            drawControl.changeMode('simple_select');
+            map.getCanvas().style.cursor = '';
+        }
+
+        function pointInPolygonLL(pt, polygon) {
+            // pt: {lat, lng}  polygon: [{lat, lng}, ...]
+            let inside = false;
+            for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+                const xi = polygon[i].lng, yi = polygon[i].lat;
+                const xj = polygon[j].lng, yj = polygon[j].lat;
+                const intersect = ((yi > pt.lat) !== (yj > pt.lat)) &&
+                    (pt.lng < (xj - xi) * (pt.lat - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        function adicionarPostesDoPoligonoAoTelecom(polygonCoords, feature) {
+            // Bounding box of polygon in lng/lat
+            let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+            polygonCoords.forEach(c => {
+                if (c.lng < minLng) minLng = c.lng;
+                if (c.lat < minLat) minLat = c.lat;
+                if (c.lng > maxLng) maxLng = c.lng;
+                if (c.lat > maxLat) maxLat = c.lat;
+            });
+            // Convert bbox to screen-space pixel rectangle
+            const sw = map.project([minLng, minLat]);
+            const ne = map.project([maxLng, maxLat]);
+            const bbox = [
+                [Math.min(sw.x, ne.x), Math.min(sw.y, ne.y)],
+                [Math.max(sw.x, ne.x), Math.max(sw.y, ne.y)]
+            ];
+            let feats = [];
+            try {
+                feats = map.queryRenderedFeatures(bbox, { layers: ['pontos-circle'] });
+            } catch (err) {
+                console.warn('queryRenderedFeatures falhou:', err);
+            }
+            const existingIds = new Set(telecomWaypoints.map(w => String(w.id)));
+            let added = 0;
+            for (const ft of feats) {
+                const coords = ft.geometry && ft.geometry.coordinates;
+                if (!coords) continue;
+                const lng = coords[0], lat = coords[1];
+                if (!pointInPolygonLL({ lat, lng }, polygonCoords)) continue;
+                const id = String((ft.properties && ft.properties.id) || '');
+                if (!id || existingIds.has(id)) continue;
+                existingIds.add(id);
+                telecomWaypoints.push({ id, lat, lng });
+                added++;
+            }
+            updateTelecomRoute();
+            // Remove the drawn polygon so it doesn't clutter the map
+            try { if (drawControl && feature && feature.id) drawControl.delete(feature.id); } catch (e) {}
+            return added;
+        }
+
+        function handleDrawingComplete(e) {
+            const feature = e.features && e.features[0];
+            if (!feature) {
+                resetDrawingState();
+                return;
+            }
+
+            const now = Date.now();
+            if (now - lastPolygonNotification < MIN_POLYGON_INTERVAL) {
+                resetDrawingState();
+                return;
+            }
+
+            const polygonCoords = extractPolygonCoords(feature);
+            if (!polygonCoords.length) {
+                lastPolygonNotification = now;
+                resetDrawingState();
+                return;
+            }
+
+            lastPolygonNotification = now;
+
+            // If telecom mode is active, add all poles inside polygon as waypoints instead of notifying parent
+            if (telecomMode) {
+                const added = adicionarPostesDoPoligonoAoTelecom(polygonCoords, feature);
+                resetDrawingState();
+                if (added === 0) {
+                    // Briefly flash canvas to indicate no poles were found
+                    const canvas = map.getCanvas();
+                    const prev = canvas.style.boxShadow;
+                    canvas.style.boxShadow = 'inset 0 0 0 3px #ef4444';
+                    setTimeout(() => { canvas.style.boxShadow = prev; }, 300);
+                }
+                return;
+            }
+
+            // Switch to direct_select so vertices are draggable
+            if (feature.id && drawControl) {
+                try {
+                    drawControl.changeMode('direct_select', { featureId: feature.id });
+                    map.getCanvas().style.cursor = 'move';
+                } catch (err) {
+                    console.warn('direct_select failed, notifying immediately:', err);
+                    notifyDashboardPolygon(polygonCoords);
+                    resetDrawingState();
+                    return;
+                }
+                // Store pending polygon - will be sent on finalizePolygon or closePolygon
+                window._pendingPolygonFeatureId = feature.id;
+            } else {
+                notifyDashboardPolygon(polygonCoords);
+                resetDrawingState();
+            }
+        }
+
+        map.on('draw.create', handleDrawingComplete);
+        map.on('draw.delete', resetDrawingState);
+
+        function startDrawingMode(shape) {
+            currentShapeMode = shape || 'polygon';
+            if (currentShapeMode === 'polygon') {
+                if (!drawControl) return;
+                drawControl.changeMode('draw_polygon');
+            } else {
+                // Rectangle or circle: use custom handlers
+                ensurePreviewSource();
+                attachShapeHandlers();
+            }
+            map.getCanvas().style.cursor = 'crosshair';
+        }
+
+        function stopDrawingMode() {
+            detachShapeHandlers();
+            clearPreview();
+            currentShapeMode = '';
+            resetDrawingState();
+        }
+
+                // Recebe mensagens do dashboard para centralizar no endereço buscado
+        window.addEventListener("message", (event) => {
+            if (!event.data || !event.data.action) return;
+
+            if (event.data.action === "activateDrawing") {
+                startDrawingMode(event.data.shape || 'polygon');
+                return;
+            }
+
+            if (event.data.action === "deactivateDrawing") {
+                stopDrawingMode();
+                return;
+            }
+
+            if (event.data.action === "closePolygon") {
+                // Send pending polygon data before closing
+                if (window._pendingPolygonFeatureId && drawControl) {
+                    const allFeatures = drawControl.getAll();
+                    if (allFeatures && allFeatures.features) {
+                        const feat = allFeatures.features.find(f => f.id === window._pendingPolygonFeatureId);
+                        if (feat) {
+                            const coords = extractPolygonCoords(feat);
+                            if (coords.length) notifyDashboardPolygon(coords);
+                        }
+                    }
+                    window._pendingPolygonFeatureId = null;
+                }
+                if (drawControl) {
+                    drawControl.deleteAll();
+                    drawControl.changeMode('simple_select');
+                }
+                resetDrawingState();
+                return;
+            }
+
+            if (event.data.action === "clearSelection") {
+                atualizarSelecaoMap([]);
+                return;
+            }
+
+            if (event.data.action === "highlightPoints") {
+                const pontos = Array.isArray(event.data.pontos) ? event.data.pontos : [];
+                atualizarSelecaoMap(pontos);
+                return;
+            }
+
+            if (event.data.action === "searchAddress") {
+                const query = (event.data.query || '').trim();
+                if (!query) {
+                    avisarResultadoGeocoder(false, { message: 'Informe um endereço para buscar.' });
+                    return;
+                }
+                if (geocoder && typeof geocoder.setInput === 'function') {
+                    geocoder.setInput(query);
+                }
+                buscarEnderecoNoMapa(query);
+                return;
+            }
+
+            if (event.data.action === "focusCoordinates") {
+                const coords = event.data.coords;
+                if (Array.isArray(coords) && coords.length >= 2) {
+                    const [lng, lat] = coords;
+                    destacarCoordenada(lng, lat, event.data.label || '');
+                }
+                return;
+            }
+
+            if (event.data.action === "flyTo") {
+                const { lat, lng, label } = event.data;
+                if (typeof lat !== "number" || typeof lng !== "number") return;
+                destacarCoordenada(lng, lat, label);
+                return;
+            }
+
+            if (event.data.action === "togglePostes") {
+                const vis = event.data.visible ? "visible" : "none";
+                if (map.getLayer("pontos-circle")) {
+                    map.setLayoutProperty("pontos-circle", "visibility", vis);
+                }
+                const legend = document.getElementById("legend");
+                if (legend) legend.style.display = event.data.visible ? "block" : "none";
+                return;
+            }
+
+            if (event.data.action === "activateTelecom") {
+                startTelecomMode(event.data.projectInfo);
+                return;
+            }
+
+            if (event.data.action === "deactivateTelecom") {
+                stopTelecomMode();
+                return;
+            }
+
+            if (event.data.action === "toggleObjetos") {
+                const vis = event.data.visible ? "visible" : "none";
+                if (event.data.visible && !map.getSource('objetos')) {
+                    adicionarObjetosNoMapa().then(() => {
+                        OBJETO_LAYERS.forEach(({ id }) => {
+                            if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+                        });
+                        // Show control panel
+                        const painel = document.getElementById('objetos-control');
+                        if (painel) painel.style.display = event.data.visible ? 'block' : 'none';
+                    });
+                } else {
+                    OBJETO_LAYERS.forEach(({ id }) => {
+                        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+                    });
+                    const painel = document.getElementById('objetos-control');
+                    if (painel) painel.style.display = event.data.visible ? 'block' : 'none';
+                }
+                return;
+            }
+
+            if (event.data.action === "toggleObjetosPorTipo") {
+                const tiposSelecionados = event.data.tipos || [];
+                const painel = document.getElementById('objetos-control');
+
+                function aplicarVisibilidadePorTipo() {
+                    OBJETO_LAYERS.forEach(({ id, tipo }) => {
+                        const vis = tiposSelecionados.includes(tipo) ? "visible" : "none";
+                        if (map.getLayer(id)) {
+                            map.setLayoutProperty(id, "visibility", vis);
+                        }
+                        // Sync checkboxes
+                        const cb = document.getElementById('toggle-' + tipo);
+                        if (cb) cb.checked = tiposSelecionados.includes(tipo);
+                    });
+                    if (painel) painel.style.display = tiposSelecionados.length > 0 ? 'block' : 'none';
+                }
+
+                if (tiposSelecionados.length > 0 && !map.getSource('objetos')) {
+                    adicionarObjetosNoMapa().then(() => {
+                        aplicarVisibilidadePorTipo();
+                    });
+                } else {
+                    aplicarVisibilidadePorTipo();
+                }
+                return;
+            }
+
+            if (event.data.action === "finalizePolygon") {
+                // For polygon mode via MapboxDraw
+                if (currentShapeMode === 'polygon' && drawControl) {
+                    const allFeatures = drawControl.getAll();
+                    let targetFeature = null;
+                    if (window._pendingPolygonFeatureId && allFeatures && allFeatures.features) {
+                        targetFeature = allFeatures.features.find(f => f.id === window._pendingPolygonFeatureId);
+                    }
+                    if (!targetFeature && allFeatures && allFeatures.features && allFeatures.features.length) {
+                        targetFeature = allFeatures.features[allFeatures.features.length - 1];
+                    }
+                    if (targetFeature) {
+                        const polygonCoords = extractPolygonCoords(targetFeature);
+                        if (polygonCoords.length) {
+                            notifyDashboardPolygon(polygonCoords);
+                        }
+                    }
+                    window._pendingPolygonFeatureId = null;
+                    drawControl.deleteAll();
+                    drawControl.changeMode('simple_select');
+                }
+                // Clean up custom shape handlers (rect/circle)
+                detachShapeHandlers();
+                clearPreview();
+                currentShapeMode = '';
+                resetDrawingState();
+                return;
+            }
+
+            if (event.data.action === "dxfPlace") {
+                dxfPlaceOnMap(event.data);
+                return;
+            }
+            if (event.data.action === "dxfRemove") {
+                dxfRemoveFromMap();
+                return;
+            }
+        });
+
+        // ====================== DXF OVERLAY ======================
+        const DXF_SOURCE = 'dxf-overlay-src';
+        const DXF_LAYER = 'dxf-overlay-circles';
+        // dxfData: { offsets, anchor, label, rotation (graus), scale }
+        let dxfData = null;
+        let dxfHandleMarker = null;
+        let dxfRebuildScheduled = false;
+
+        function dxfBuildFeatures() {
+            if (!dxfData) return { type: 'FeatureCollection', features: [] };
+            const { offsets, anchor, rotation, scale } = dxfData;
+            const cosLat = Math.cos(anchor.lat * Math.PI / 180) || 1;
+            const rad = (rotation || 0) * Math.PI / 180;
+            const cosR = Math.cos(rad), sinR = Math.sin(rad);
+            const s = scale || 1;
+            const features = new Array(offsets.length);
+            for (let i = 0; i < offsets.length; i++) {
+                const o = offsets[i];
+                // rotação no plano CAD (sentido anti-horário) e escala
+                const x = (o.dx * cosR - o.dy * sinR) * s;
+                const y = (o.dx * sinR + o.dy * cosR) * s;
+                const dLng = x / (111320 * cosLat);
+                const dLat = y / 110540;
+                features[i] = {
+                    type: 'Feature',
+                    id: i,
+                    properties: { type: o.type || 'POINT', layer: o.layer || '' },
+                    geometry: { type: 'Point', coordinates: [anchor.lng + dLng, anchor.lat + dLat] }
+                };
+            }
+            return { type: 'FeatureCollection', features };
+        }
+
+        function dxfScheduleRebuild() {
+            if (dxfRebuildScheduled) return;
+            dxfRebuildScheduled = true;
+            requestAnimationFrame(() => {
+                dxfRebuildScheduled = false;
+                if (!dxfData) return;
+                if (map.getSource(DXF_SOURCE)) {
+                    map.getSource(DXF_SOURCE).setData(dxfBuildFeatures());
+                }
+            });
+        }
+
+        function dxfPlaceOnMap(payload) {
+            const pts = (payload && payload.points) || [];
+            if (!pts.length) return;
+            const cx = (payload.centroid && typeof payload.centroid.x === 'number')
+                ? payload.centroid.x : (pts.reduce((s, p) => s + p.x, 0) / pts.length);
+            const cy = (payload.centroid && typeof payload.centroid.y === 'number')
+                ? payload.centroid.y : (pts.reduce((s, p) => s + p.y, 0) / pts.length);
+            const offsets = pts.map(p => ({ dx: p.x - cx, dy: p.y - cy, type: p.type, layer: p.layer }));
+
+            let anchor;
+            if (payload.anchor && typeof payload.anchor.lat === 'number' && typeof payload.anchor.lng === 'number') {
+                anchor = { lat: payload.anchor.lat, lng: payload.anchor.lng };
+            } else {
+                const c = map.getCenter();
+                anchor = { lat: c.lat, lng: c.lng };
+            }
+
+            dxfData = {
+                offsets, anchor,
+                label: payload.layer || payload.filename || 'DXF',
+                rotation: 0, scale: 1
+            };
+
+            const fc = dxfBuildFeatures();
+            if (map.getSource(DXF_SOURCE)) {
+                map.getSource(DXF_SOURCE).setData(fc);
+            } else {
+                map.addSource(DXF_SOURCE, { type: 'geojson', data: fc });
+                map.addLayer({
+                    id: DXF_LAYER,
+                    type: 'circle',
+                    source: DXF_SOURCE,
+                    paint: {
+                        'circle-radius': 5,
+                        'circle-color': '#f59e0b',
+                        'circle-stroke-color': '#fff',
+                        'circle-stroke-width': 1.5
+                    }
+                });
+            }
+
+            // Handle DOM (Marker arrastável - muito mais leve que camada GeoJSON)
+            if (dxfHandleMarker) {
+                dxfHandleMarker.setLngLat([anchor.lng, anchor.lat]);
+            } else {
+                const el = document.createElement('div');
+                el.className = 'dxf-handle';
+                el.title = 'Arraste para mover o DXF';
+                el.style.cssText = 'width:18px;height:18px;border-radius:50%;background:#dc2626;' +
+                    'border:2px solid #fff;box-shadow:0 0 0 2px rgba(220,38,38,0.35);cursor:grab;';
+                dxfHandleMarker = new maplibregl.Marker({ element: el, draggable: true })
+                    .setLngLat([anchor.lng, anchor.lat])
+                    .addTo(map);
+                dxfHandleMarker.on('dragstart', () => {
+                    el.style.cursor = 'grabbing';
+                });
+                dxfHandleMarker.on('drag', () => {
+                    if (!dxfData) return;
+                    const ll = dxfHandleMarker.getLngLat();
+                    dxfData.anchor = { lat: ll.lat, lng: ll.lng };
+                    dxfScheduleRebuild();
+                });
+                dxfHandleMarker.on('dragend', () => {
+                    el.style.cursor = 'grab';
+                });
+            }
+
+            // Painel de controles (rotação/escala/auto-seleção)
+            dxfShowControlPanel();
+
+            try {
+                map.flyTo({ center: [anchor.lng, anchor.lat], zoom: Math.max(map.getZoom(), 16), speed: 1.4 });
+            } catch (e) {}
+        }
+
+        function dxfRemoveFromMap() {
+            if (map.getLayer(DXF_LAYER)) map.removeLayer(DXF_LAYER);
+            if (map.getSource(DXF_SOURCE)) map.removeSource(DXF_SOURCE);
+            if (dxfHandleMarker) { dxfHandleMarker.remove(); dxfHandleMarker = null; }
+            const panel = document.getElementById('dxf-control-panel');
+            if (panel) panel.style.display = 'none';
+            dxfData = null;
+        }
+
+        // ---------- Painel de controle (rotação / escala / auto-seleção) ----------
+        function dxfShowControlPanel() {
+            let panel = document.getElementById('dxf-control-panel');
+            if (!panel) {
+                panel = document.createElement('div');
+                panel.id = 'dxf-control-panel';
+                panel.style.cssText =
+                    'position:absolute;top:10px;right:10px;z-index:5;' +
+                    'background:#fff;border:1px solid #e5e7eb;border-radius:8px;' +
+                    'box-shadow:0 6px 16px rgba(0,0,0,0.15);padding:10px 12px;' +
+                    'font-family:Inter,system-ui,sans-serif;font-size:12px;width:240px;';
+                panel.innerHTML = `
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+                        <strong style="color:#92400e"><i class="bi bi-file-earmark-ruled"></i> DXF</strong>
+                        <span id="dxf-cp-label" style="font-size:10px;color:#6b7280;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+                    </div>
+                    <div style="margin-bottom:8px">
+                        <label style="display:flex;justify-content:space-between;font-weight:600">
+                            Rotação <span id="dxf-cp-rot-val">0°</span>
+                        </label>
+                        <input type="range" id="dxf-cp-rot" min="-180" max="180" step="0.5" value="0" style="width:100%">
+                        <div style="display:flex;gap:4px;margin-top:4px">
+                            <button id="dxf-cp-rot-m" style="flex:1;padding:2px;font-size:11px">-1°</button>
+                            <button id="dxf-cp-rot-p" style="flex:1;padding:2px;font-size:11px">+1°</button>
+                            <button id="dxf-cp-rot-r" style="flex:1;padding:2px;font-size:11px">0°</button>
+                        </div>
+                    </div>
+                    <div style="margin-bottom:8px">
+                        <label style="display:flex;justify-content:space-between;font-weight:600">
+                            Escala <span id="dxf-cp-sca-val">1.00×</span>
+                        </label>
+                        <input type="range" id="dxf-cp-sca" min="0.05" max="5" step="0.01" value="1" style="width:100%">
+                        <div style="display:flex;gap:4px;margin-top:4px">
+                            <button id="dxf-cp-sca-m" style="flex:1;padding:2px;font-size:11px">-5%</button>
+                            <button id="dxf-cp-sca-p" style="flex:1;padding:2px;font-size:11px">+5%</button>
+                            <button id="dxf-cp-sca-r" style="flex:1;padding:2px;font-size:11px">1×</button>
+                        </div>
+                    </div>
+                    <div style="margin-bottom:8px">
+                        <label style="font-weight:600">Tolerância (m): <span id="dxf-cp-tol-val">8</span></label>
+                        <input type="range" id="dxf-cp-tol" min="1" max="30" step="1" value="8" style="width:100%">
+                    </div>
+                    <button id="dxf-cp-select" style="width:100%;padding:6px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer">
+                        <i class="bi bi-bullseye"></i> Selecionar postes sobrepostos
+                    </button>
+                    <div id="dxf-cp-status" style="margin-top:6px;font-size:11px;color:#6b7280"></div>
+                `;
+                map.getContainer().appendChild(panel);
+                dxfBindControlPanel();
+            }
+            panel.style.display = 'block';
+            const lbl = document.getElementById('dxf-cp-label');
+            if (lbl && dxfData) lbl.textContent = dxfData.label;
+            // reset valores conforme estado atual
+            const rot = document.getElementById('dxf-cp-rot');
+            const sca = document.getElementById('dxf-cp-sca');
+            if (rot && dxfData) { rot.value = dxfData.rotation; document.getElementById('dxf-cp-rot-val').textContent = (+dxfData.rotation).toFixed(1) + '°'; }
+            if (sca && dxfData) { sca.value = dxfData.scale; document.getElementById('dxf-cp-sca-val').textContent = (+dxfData.scale).toFixed(2) + '×'; }
+        }
+
+        function dxfBindControlPanel() {
+            const rot = document.getElementById('dxf-cp-rot');
+            const sca = document.getElementById('dxf-cp-sca');
+            const rotVal = document.getElementById('dxf-cp-rot-val');
+            const scaVal = document.getElementById('dxf-cp-sca-val');
+            const tol = document.getElementById('dxf-cp-tol');
+            const tolVal = document.getElementById('dxf-cp-tol-val');
+
+            const onRot = () => {
+                if (!dxfData) return;
+                dxfData.rotation = parseFloat(rot.value) || 0;
+                rotVal.textContent = dxfData.rotation.toFixed(1) + '°';
+                dxfScheduleRebuild();
+            };
+            const onSca = () => {
+                if (!dxfData) return;
+                dxfData.scale = parseFloat(sca.value) || 1;
+                scaVal.textContent = dxfData.scale.toFixed(2) + '×';
+                dxfScheduleRebuild();
+            };
+            rot.addEventListener('input', onRot);
+            sca.addEventListener('input', onSca);
+            tol.addEventListener('input', () => { tolVal.textContent = tol.value; });
+
+            document.getElementById('dxf-cp-rot-m').addEventListener('click', () => {
+                rot.value = (parseFloat(rot.value) - 1).toFixed(1); onRot();
+            });
+            document.getElementById('dxf-cp-rot-p').addEventListener('click', () => {
+                rot.value = (parseFloat(rot.value) + 1).toFixed(1); onRot();
+            });
+            document.getElementById('dxf-cp-rot-r').addEventListener('click', () => {
+                rot.value = 0; onRot();
+            });
+            document.getElementById('dxf-cp-sca-m').addEventListener('click', () => {
+                sca.value = Math.max(0.05, parseFloat(sca.value) * 0.95).toFixed(3); onSca();
+            });
+            document.getElementById('dxf-cp-sca-p').addEventListener('click', () => {
+                sca.value = Math.min(5, parseFloat(sca.value) * 1.05).toFixed(3); onSca();
+            });
+            document.getElementById('dxf-cp-sca-r').addEventListener('click', () => {
+                sca.value = 1; onSca();
+            });
+
+            document.getElementById('dxf-cp-select').addEventListener('click', dxfAutoSelectOverlapping);
+        }
+
+        // ---------- Auto-seleção de postes sobrepostos ----------
+        function dxfAutoSelectOverlapping() {
+            const status = document.getElementById('dxf-cp-status');
+            if (!dxfData) { if (status) status.textContent = 'DXF não carregado.'; return; }
+            if (!map.getLayer('pontos-circle')) {
+                if (status) status.textContent = 'Camada de postes não disponível.';
+                return;
+            }
+            const tolMeters = parseFloat(document.getElementById('dxf-cp-tol').value) || 8;
+            const fc = dxfBuildFeatures();
+            const lat0 = dxfData.anchor.lat;
+            // Converte tolerância (metros) em graus de latitude e (no equador local) longitude
+            const tolDegLat = tolMeters / 110540;
+            const tolDegLng = tolMeters / (111320 * (Math.cos(lat0 * Math.PI / 180) || 1));
+
+            const selectedIds = new Map(); // id -> {id, lat, lng}
+            for (const f of fc.features) {
+                const [lng, lat] = f.geometry.coordinates;
+                // Converte cantos para pixels para queryRenderedFeatures (mais rápido que iterar source)
+                const sw = map.project([lng - tolDegLng, lat - tolDegLat]);
+                const ne = map.project([lng + tolDegLng, lat + tolDegLat]);
+                const bbox = [
+                    [Math.min(sw.x, ne.x), Math.min(sw.y, ne.y)],
+                    [Math.max(sw.x, ne.x), Math.max(sw.y, ne.y)]
+                ];
+                let feats;
+                try {
+                    feats = map.queryRenderedFeatures(bbox, { layers: ['pontos-circle'] });
+                } catch (e) { feats = []; }
+                for (const ft of feats) {
+                    const props = ft.properties || {};
+                    const id = props.id;
+                    if (id == null || selectedIds.has(id)) continue;
+                    const c = ft.geometry && ft.geometry.coordinates;
+                    if (!c) continue;
+                    selectedIds.set(id, { id: String(id), lat: c[1], lng: c[0] });
+                }
+            }
+
+            const arr = Array.from(selectedIds.values());
+            if (status) {
+                status.textContent = arr.length
+                    ? `${arr.length} poste(s) selecionado(s) (tolerância ${tolMeters} m).`
+                    : 'Nenhum poste sobreposto. Aumente a tolerância ou ajuste o DXF.';
+            }
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ action: 'dxfAutoSelect', pontos: arr }, '*');
+            }
+        }
+
+        document.addEventListener("keydown", (event) => {
+            const key = event.key ? event.key.toLowerCase() : '';
+            if (key !== "p" && key !== "escape") return;
+
+            const target = event.target;
+            if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+                return;
+            }
+
+            // For polygon mode via MapboxDraw
+            if (drawControl && key === "p") {
+                const currentMode = typeof drawControl.getMode === "function" ? drawControl.getMode() : null;
+                if (currentMode === "draw_polygon" || currentMode === "direct_select") {
+                    event.preventDefault();
+                    // Send pending polygon data
+                    if (window._pendingPolygonFeatureId) {
+                        const allFeatures = drawControl.getAll();
+                        if (allFeatures && allFeatures.features) {
+                            const feat = allFeatures.features.find(f => f.id === window._pendingPolygonFeatureId);
+                            if (feat) {
+                                const coords = extractPolygonCoords(feat);
+                                if (coords.length) notifyDashboardPolygon(coords);
+                            }
+                        }
+                        window._pendingPolygonFeatureId = null;
+                    }
+                    drawControl.deleteAll();
+                    drawControl.changeMode('simple_select');
+                    resetDrawingState();
+                    currentShapeMode = '';
+                    if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({ action: 'closePolygonViaKey' }, '*');
+                    }
+                    return;
+                }
+            }
+
+            // Escape cancels any drawing
+            if (key === "escape" && currentShapeMode) {
+                event.preventDefault();
+                stopDrawingMode();
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ action: 'closePolygonViaKey' }, '*');
+                }
+            }
+        });
+</script>
+</body>
+</html>

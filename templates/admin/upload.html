@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block title %}Upload de Dados - Admin{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-md-8 mx-auto">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-upload"></i> Upload de Dados Excel
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <!-- Formulário de Upload -->
+                    <form id="uploadForm" enctype="multipart/form-data">
+                        <div class="mb-3">
+                            <label for="fileInput" class="form-label">
+                                <strong>Selecionar Arquivo Excel</strong>
+                            </label>
+                            <input type="file" class="form-control" id="fileInput" name="file" 
+                                   accept=".xlsx,.xls" required>
+                            <div class="form-text">
+                                Apenas arquivos Excel (.xlsx, .xls) são aceitos.
+                                <br>Colunas obrigatórias: <strong>Latitude, Longitude, Municipio, Status</strong>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <button type="submit" class="btn btn-primary" id="uploadBtn">
+                                <i class="fas fa-upload"></i> Fazer Upload
+                            </button>
+                            <a href="/admin" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left"></i> Voltar
+                            </a>
+                        </div>
+                    </form>
+
+                    <!-- Progress Bar -->
+                    <div id="progressContainer" class="mb-3" style="display: none;">
+                        <div class="progress">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                                 role="progressbar" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Mensagens -->
+                    <div id="messageContainer"></div>
+                </div>
+            </div>
+
+            <!-- Lista de Backups -->
+            <div class="card mt-4">
+                <div class="card-header bg-info text-white">
+                    <h5 class="mb-0">
+                        <i class="fas fa-history"></i> Backups Disponíveis
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div id="backupsList">
+                        <div class="text-center">
+                            <div class="spinner-border" role="status">
+                                <span class="visually-hidden">Carregando...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const uploadForm = document.getElementById('uploadForm');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const progressContainer = document.getElementById('progressContainer');
+    const progressBar = progressContainer.querySelector('.progress-bar');
+    const messageContainer = document.getElementById('messageContainer');
+    const backupsList = document.getElementById('backupsList');
+
+    // Carregar lista de backups
+    loadBackups();
+
+    // Upload form handler
+    uploadForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const fileInput = document.getElementById('fileInput');
+        const file = fileInput.files[0];
+        
+        if (!file) {
+            showMessage('Por favor, selecione um arquivo.', 'danger');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        // Mostrar progress bar
+        progressContainer.style.display = 'block';
+        progressBar.style.width = '0%';
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
+
+        // Simular progresso
+        let progress = 0;
+        const progressInterval = setInterval(() => {
+            progress += 10;
+            progressBar.style.width = progress + '%';
+            if (progress >= 90) {
+                clearInterval(progressInterval);
+            }
+        }, 200);
+
+        fetch('/admin/upload', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            clearInterval(progressInterval);
+            progressBar.style.width = '100%';
+            
+            setTimeout(() => {
+                progressContainer.style.display = 'none';
+                uploadBtn.disabled = false;
+                uploadBtn.innerHTML = '<i class="fas fa-upload"></i> Fazer Upload';
+                
+                if (data.success) {
+                    showMessage(data.message, 'success');
+                    fileInput.value = '';
+                    loadBackups(); // Recarregar lista de backups
+                } else {
+                    showMessage(data.message, 'danger');
+                }
+            }, 500);
+        })
+        .catch(error => {
+            clearInterval(progressInterval);
+            progressContainer.style.display = 'none';
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<i class="fas fa-upload"></i> Fazer Upload';
+            showMessage('Erro no upload: ' + error.message, 'danger');
+        });
+    });
+
+    function showMessage(message, type) {
+        messageContainer.innerHTML = `
+            <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        `;
+    }
+
+    function loadBackups() {
+        fetch('/admin/backups')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                displayBackups(data.backups);
+            } else {
+                backupsList.innerHTML = '<p class="text-danger">Erro ao carregar backups.</p>';
+            }
+        })
+        .catch(error => {
+            backupsList.innerHTML = '<p class="text-danger">Erro ao carregar backups.</p>';
+        });
+    }
+
+    function displayBackups(backups) {
+        if (backups.length === 0) {
+            backupsList.innerHTML = '<p class="text-muted">Nenhum backup disponível.</p>';
+            return;
+        }
+
+        let html = '<div class="table-responsive"><table class="table table-striped">';
+        html += '<thead><tr><th>Arquivo</th><th>Data</th><th>Tamanho</th><th>Ações</th></tr></thead><tbody>';
+        
+        backups.forEach(backup => {
+            const sizeKB = Math.round(backup.size / 1024);
+            html += `
+                <tr>
+                    <td><i class="fas fa-file-excel text-success"></i> ${backup.filename}</td>
+                    <td>${backup.created}</td>
+                    <td>${sizeKB} KB</td>
+                    <td>
+                        <button class="btn btn-sm btn-warning" onclick="restoreBackup('${backup.filename}')">
+                            <i class="fas fa-undo"></i> Restaurar
+                        </button>
+                    </td>
+                </tr>
+            `;
+        });
+        
+        html += '</tbody></table></div>';
+        backupsList.innerHTML = html;
+    }
+
+    window.restoreBackup = function(filename) {
+        if (!confirm(`Tem certeza que deseja restaurar o backup "${filename}"?\n\nEsta ação substituirá os dados atuais.`)) {
+            return;
+        }
+
+        fetch(`/admin/restore/${filename}`, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showMessage(data.message, 'success');
+                loadBackups();
+            } else {
+                showMessage(data.message, 'danger');
+            }
+        })
+        .catch(error => {
+            showMessage('Erro ao restaurar backup: ' + error.message, 'danger');
+        });
+    };
+});
+</script>
+{% endblock %}

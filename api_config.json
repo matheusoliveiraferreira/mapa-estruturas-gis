@@ -1,0 +1,8 @@
+{
+  "api_config": {
+    "host": "127.0.0.1",
+    "port": 5046,
+    "base_url": "http://127.0.0.1:5046",
+    "generated_files_path": "generated_files"
+  }
+}

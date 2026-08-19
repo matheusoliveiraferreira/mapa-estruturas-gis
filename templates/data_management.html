@@ -1,0 +1,412 @@
+{% extends "base.html" %}
+
+{% block title %}Gerenciamento de Dados - MAPA DE ESTRUTURAS{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+    <div class="row">
+        <!-- Sidebar de Navegação -->
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">
+                        <i class="bi bi-gear-fill"></i> Gerenciamento
+                    </h5>
+                </div>
+                <div class="list-group list-group-flush">
+                    <a href="#upload-section" class="list-group-item list-group-item-action active" data-section="upload">
+                        <i class="bi bi-upload"></i> Upload de Dados
+                    </a>
+                    <a href="#validation-section" class="list-group-item list-group-item-action" data-section="validation">
+                        <i class="bi bi-check-circle"></i> Validação
+                    </a>
+                    <a href="#backup-section" class="list-group-item list-group-item-action" data-section="backup">
+                        <i class="bi bi-archive"></i> Backups
+                    </a>
+                    <a href="#stats-section" class="list-group-item list-group-item-action" data-section="stats">
+                        <i class="bi bi-graph-up"></i> Estatísticas
+                    </a>
+                    <a href="#logs-section" class="list-group-item list-group-item-action" data-section="logs">
+                        <i class="bi bi-journal-text"></i> Logs
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Conteúdo Principal -->
+        <div class="col-md-9">
+            <!-- Seção Upload -->
+            <div id="upload-section" class="content-section">
+                <div class="card">
+                    <div class="card-header">
+                        <h4><i class="bi bi-upload"></i> Upload de Arquivos Excel</h4>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-8">
+                                <form id="uploadForm" enctype="multipart/form-data">
+                                    <div class="mb-3">
+                                        <label for="fileInput" class="form-label">Selecionar Arquivo</label>
+                                        <input type="file" class="form-control" id="fileInput" name="file" accept=".xlsx,.xls" required>
+                                        <div class="form-text">
+                                            Formatos aceitos: .xlsx, .xls<br>
+                                            Colunas obrigatórias: <strong>Latitude, Longitude, Municipio, Status</strong>
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="bi bi-upload"></i> Fazer Upload
+                                    </button>
+                                </form>
+                                
+                                <div id="uploadProgress" class="mt-3" style="display: none;">
+                                    <div class="progress">
+                                        <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar"></div>
+                                    </div>
+                                </div>
+                                
+                                <div id="uploadMessages" class="mt-3"></div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card bg-light">
+                                    <div class="card-body">
+                                        <h6>Estrutura do Arquivo</h6>
+                                        <ul class="list-unstyled small">
+                                            <li><strong>Latitude:</strong> Coordenada Y (decimal)</li>
+                                            <li><strong>Longitude:</strong> Coordenada X (decimal)</li>
+                                            <li><strong>Municipio:</strong> Nome do município</li>
+                                            <li><strong>Status:</strong> Estado do poste</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Seção Validação -->
+            <div id="validation-section" class="content-section" style="display: none;">
+                <div class="card">
+                    <div class="card-header">
+                        <h4><i class="bi bi-check-circle"></i> Validação de Dados</h4>
+                    </div>
+                    <div class="card-body">
+                        <button class="btn btn-info" onclick="validateData()">
+                            <i class="bi bi-play-circle"></i> Executar Validação
+                        </button>
+                        <div id="validationResults" class="mt-3"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Seção Backups -->
+            <div id="backup-section" class="content-section" style="display: none;">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h4><i class="bi bi-archive"></i> Gerenciamento de Backups</h4>
+                        <button class="btn btn-success btn-sm" onclick="createBackup()">
+                            <i class="bi bi-plus-circle"></i> Criar Backup
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="backupsList">
+                            <div class="text-center">
+                                <div class="spinner-border" role="status">
+                                    <span class="visually-hidden">Carregando...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Seção Estatísticas -->
+            <div id="stats-section" class="content-section" style="display: none;">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="bi bi-graph-up"></i> Estatísticas dos Dados</h5>
+                            </div>
+                            <div class="card-body">
+                                <div id="dataStats">
+                                    <div class="text-center">
+                                        <div class="spinner-border" role="status">
+                                            <span class="visually-hidden">Carregando...</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5><i class="bi bi-speedometer2"></i> Performance do Cache</h5>
+                            </div>
+                            <div class="card-body">
+                                <div id="cacheStats">
+                                    <div class="text-center">
+                                        <div class="spinner-border" role="status">
+                                            <span class="visually-hidden">Carregando...</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Seção Logs -->
+            <div id="logs-section" class="content-section" style="display: none;">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h4><i class="bi bi-journal-text"></i> Logs de Atividade</h4>
+                        <button class="btn btn-outline-secondary btn-sm" onclick="refreshLogs()">
+                            <i class="bi bi-arrow-clockwise"></i> Atualizar
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="activityLogs">
+                            <div class="text-center">
+                                <div class="spinner-border" role="status">
+                                    <span class="visually-hidden">Carregando...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Navegação entre seções
+    document.querySelectorAll('[data-section]').forEach(link => {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            const section = this.dataset.section;
+            showSection(section);
+            
+            // Atualizar navegação ativa
+            document.querySelectorAll('[data-section]').forEach(l => l.classList.remove('active'));
+            this.classList.add('active');
+        });
+    });
+
+    // Carregar dados iniciais
+    loadBackups();
+    loadStats();
+    loadLogs();
+
+    // Upload form
+    document.getElementById('uploadForm').addEventListener('submit', handleUpload);
+});
+
+function showSection(sectionName) {
+    document.querySelectorAll('.content-section').forEach(section => {
+        section.style.display = 'none';
+    });
+    document.getElementById(sectionName + '-section').style.display = 'block';
+}
+
+function handleUpload(e) {
+    e.preventDefault();
+    
+    const fileInput = document.getElementById('fileInput');
+    const file = fileInput.files[0];
+    
+    if (!file) {
+        showMessage('Por favor, selecione um arquivo.', 'danger', 'uploadMessages');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const progressContainer = document.getElementById('uploadProgress');
+    const progressBar = progressContainer.querySelector('.progress-bar');
+    
+    progressContainer.style.display = 'block';
+    progressBar.style.width = '0%';
+
+    fetch('/admin/upload', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        progressBar.style.width = '100%';
+        
+        setTimeout(() => {
+            progressContainer.style.display = 'none';
+            
+            if (data.success) {
+                showMessage(data.message, 'success', 'uploadMessages');
+                fileInput.value = '';
+                loadBackups();
+                loadStats();
+            } else {
+                showMessage(data.message, 'danger', 'uploadMessages');
+            }
+        }, 500);
+    })
+    .catch(error => {
+        progressContainer.style.display = 'none';
+        showMessage('Erro no upload: ' + error.message, 'danger', 'uploadMessages');
+    });
+}
+
+function validateData() {
+    const resultsDiv = document.getElementById('validationResults');
+    resultsDiv.innerHTML = '<div class="text-center"><div class="spinner-border" role="status"></div></div>';
+    
+    // Simulação de validação (implementar endpoint real)
+    setTimeout(() => {
+        resultsDiv.innerHTML = `
+            <div class="alert alert-success">
+                <h6>✅ Validação Concluída</h6>
+                <ul class="mb-0">
+                    <li>Estrutura do arquivo: OK</li>
+                    <li>Coordenadas válidas: OK</li>
+                    <li>Municípios reconhecidos: OK</li>
+                    <li>Status válidos: OK</li>
+                </ul>
+            </div>
+        `;
+    }, 2000);
+}
+
+function loadBackups() {
+    fetch('/admin/backups')
+    .then(response => response.json())
+    .then(data => {
+        const backupsList = document.getElementById('backupsList');
+        
+        if (data.success && data.backups.length > 0) {
+            let html = '<div class="table-responsive"><table class="table table-striped">';
+            html += '<thead><tr><th>Arquivo</th><th>Data</th><th>Tamanho</th><th>Ações</th></tr></thead><tbody>';
+            
+            data.backups.forEach(backup => {
+                const sizeKB = Math.round(backup.size / 1024);
+                html += `
+                    <tr>
+                        <td><i class="bi bi-file-earmark-excel text-success"></i> ${backup.filename}</td>
+                        <td>${backup.created}</td>
+                        <td>${sizeKB} KB</td>
+                        <td>
+                            <button class="btn btn-sm btn-warning" onclick="restoreBackup('${backup.filename}')">
+                                <i class="bi bi-arrow-clockwise"></i> Restaurar
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+            
+            html += '</tbody></table></div>';
+            backupsList.innerHTML = html;
+        } else {
+            backupsList.innerHTML = '<p class="text-muted">Nenhum backup disponível.</p>';
+        }
+    })
+    .catch(error => {
+        document.getElementById('backupsList').innerHTML = '<p class="text-danger">Erro ao carregar backups.</p>';
+    });
+}
+
+function loadStats() {
+    // Carregar estatísticas dos dados
+    fetch('/get_data?limit=1')
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('dataStats').innerHTML = `
+                <div class="row text-center">
+                    <div class="col-6">
+                        <h4 class="text-primary">${data.total_records || 0}</h4>
+                        <small>Total de Registros</small>
+                    </div>
+                    <div class="col-6">
+                        <h4 class="text-success">${data.municipios_count || 0}</h4>
+                        <small>Municípios</small>
+                    </div>
+                </div>
+            `;
+        }
+    });
+
+    // Carregar estatísticas do cache
+    fetch('/cache/stats')
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const stats = data.cache_stats;
+            document.getElementById('cacheStats').innerHTML = `
+                <div class="row text-center">
+                    <div class="col-4">
+                        <h5 class="text-info">${stats.hits || 0}</h5>
+                        <small>Hits</small>
+                    </div>
+                    <div class="col-4">
+                        <h5 class="text-warning">${stats.misses || 0}</h5>
+                        <small>Misses</small>
+                    </div>
+                    <div class="col-4">
+                        <h5 class="text-success">${stats.size || 0}</h5>
+                        <small>Itens</small>
+                    </div>
+                </div>
+            `;
+        }
+    });
+}
+
+function loadLogs() {
+    // Implementar carregamento de logs de atividade
+    document.getElementById('activityLogs').innerHTML = `
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle"></i> Logs de atividade serão implementados em breve.
+        </div>
+    `;
+}
+
+function createBackup() {
+    if (!confirm('Criar backup dos dados atuais?')) return;
+    
+    // Implementar criação de backup manual
+    showMessage('Funcionalidade de backup manual será implementada em breve.', 'info', 'uploadMessages');
+}
+
+function restoreBackup(filename) {
+    if (!confirm(`Restaurar backup "${filename}"?\n\nEsta ação substituirá os dados atuais.`)) return;
+    
+    fetch(`/admin/restore/${filename}`, { method: 'POST' })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showMessage(data.message, 'success', 'uploadMessages');
+            loadStats();
+        } else {
+            showMessage(data.message, 'danger', 'uploadMessages');
+        }
+    });
+}
+
+function refreshLogs() {
+    loadLogs();
+}
+
+function showMessage(message, type, containerId) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = `
+        <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    `;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Mapa dos Pontos Selecionados</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v9.1.0/ol.css">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            font-family: Arial, sans-serif;
+            background: #f3f4f6;
+        }
+        #map {
+            width: 100%;
+            height: calc(100vh - 60px);
+        }
+        header {
+            height: 60px;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            background: #ffffff;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        header h1 {
+            font-size: 16px;
+            margin: 0;
+            color: #111827;
+        }
+        header span {
+            font-size: 13px;
+            color: #475569;
+        }
+        .badge {
+            padding: 4px 12px;
+            background: #2563eb;
+            color: white;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .ol-popup {
+            position: absolute;
+            background-color: white;
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid #d1d5db;
+            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+            min-width: 180px;
+        }
+        .ol-popup-closer {
+            text-decoration: none;
+            position: absolute;
+            top: 4px;
+            right: 6px;
+            font-size: 12px;
+            color: #4b5563;
+        }
+        .ol-popup-closer:hover {
+            color: #111827;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div>
+            <h1>Mapa dos Pontos Selecionados</h1>
+            <span>{{ pontos_selecionados|length }} ponto{{ 's' if pontos_selecionados|length != 1 else '' }}</span>
+        </div>
+        <span class="badge">Exportado em {{ export_time_str }}</span>
+    </header>
+
+    <div id="map"></div>
+
+    <div id="popup" class="ol-popup" style="display:none;">
+        <a href="#" id="popup-closer" class="ol-popup-closer">×</a>
+        <div id="popup-content"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/ol@v9.1.0/dist/ol.js"></script>
+    <script>
+        const STATUS_COLORS = {
+            disponivel: "#006400",
+            possivel_disponivel: "#DAA520",
+            indisponivel: "#8B0000",
+            particular: "#800080"
+        };
+
+        const pontos = {{ pontos_selecionados | tojson }};
+
+        const features = pontos.map((ponto) => {
+            const feature = new ol.Feature({
+                geometry: new ol.geom.Point(ol.proj.fromLonLat([ponto.lng, ponto.lat])),
+                ...ponto
+            });
+            return feature;
+        });
+
+        const vectorSource = new ol.source.Vector({
+            features
+        });
+
+        const pontosLayer = new ol.layer.Vector({
+            source: vectorSource,
+            style: (feature) => {
+                const status = (feature.get('status') || '').toLowerCase();
+                return new ol.style.Style({
+                    image: new ol.style.Circle({
+                        radius: 7,
+                        fill: new ol.style.Fill({ color: STATUS_COLORS[status] || "#2563eb" }),
+                        stroke: new ol.style.Stroke({ color: "#ffffff", width: 2 })
+                    })
+                });
+            }
+        });
+
+        const popupElement = document.getElementById('popup');
+        const popupContent = document.getElementById('popup-content');
+        const popupCloser = document.getElementById('popup-closer');
+
+        const popupOverlay = new ol.Overlay({
+            element: popupElement,
+            autoPan: true,
+            autoPanAnimation: { duration: 250 },
+            positioning: 'bottom-center',
+            offset: [0, -10]
+        });
+
+        popupCloser.onclick = function() {
+            popupOverlay.setPosition(undefined);
+            popupElement.style.display = 'none';
+            return false;
+        };
+
+        const map = new ol.Map({
+            target: 'map',
+            layers: [
+                new ol.layer.Tile({ source: new ol.source.OSM() }),
+                pontosLayer
+            ],
+            overlays: [popupOverlay],
+            view: new ol.View({
+        const initialLng = {{ initial_point[1] if initial_point else -47.45 }};
+        const initialLat = {{ initial_point[0] if initial_point else -23.5 }};
+        center: ol.proj.fromLonLat([initialLng, initialLat]),
+                zoom: 13,
+                minZoom: 2
+            })
+        });
+
+        const pointsExtent = vectorSource.getExtent();
+        if (pointsExtent && !ol.extent.isEmpty(pointsExtent)) {
+            map.getView().fit(pointsExtent, { padding: [40, 40, 40, 40], maxZoom: 17 });
+        }
+
+        map.on('singleclick', (evt) => {
+            const feature = map.forEachFeatureAtPixel(evt.pixel, (feat) => feat);
+            if (!feature) {
+                popupOverlay.setPosition(undefined);
+                popupElement.style.display = 'none';
+                return;
+            }
+            const props = feature.getProperties();
+            const coord = feature.getGeometry().getCoordinates();
+            popupContent.innerHTML = `
+                <div><strong>ID:</strong> ${props.id || 'N/D'}</div>
+                <div><strong>Status:</strong> ${props.status?.toUpperCase() || 'N/D'}</div>
+                <div><strong>Empresa:</strong> ${props.empresa || 'N/D'}</div>
+                <div><strong>Município:</strong> ${props.municipio || 'N/D'}</div>
+            `;
+            popupOverlay.setPosition(coord);
+            popupElement.style.display = 'block';
+        });
+    </script>
+</body>
+</html>

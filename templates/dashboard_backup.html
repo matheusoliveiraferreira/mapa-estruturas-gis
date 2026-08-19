@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - MAPA DE ESTRUTURAS</title>
+    <link rel="icon" href="{{ url_for('static', filename='logo.png') }}" type="image/png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <!-- Leaflet e Leaflet.Draw CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+    <link href="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1.3.0/dist/maplibre-gl-geocoder.css" rel="stylesheet" />
+    <script src="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1.3.0/dist/maplibre-gl-geocoder.min.js"></script>
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+        }
+        .navbar {
+            background-color: #E66C37;
+        }
+        .navbar-brand {
+            color: white;
+            font-weight: bold;
+        }
+        .navbar-text {
+            color: white;
+        }
+        .filter-container {
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            padding: 20px;
+            margin-bottom: 15px;
+            width: 100%;
+            border-top: 3px solid #E66C37;
+            transition: all 0.3s ease;
+        }
+        
+        .filter-container:hover {
+            box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+        }
+        
+        .form-select:focus, .form-control:focus {
+            border-color: #E66C37;
+            box-shadow: 0 0 0 0.25rem rgba(230, 108, 55, 0.25);
+        }
+        
+        .btn-primary {
+            background-color: #E66C37;
+            border-color: #E66C37;
+        }
+        
+        .btn-primary:hover, .btn-primary:focus {
+            background-color: #d55a27;
+            border-color: #d55a27;
+        }
+        
+        .text-primary {
+            color: #E66C37 !important;
+        }
+        .map-container {
+            height: calc(100vh - 200px);
+            border-radius: 0;
+            overflow: hidden;
+            box-shadow: none;
+            margin-bottom: 0;
+            width: 100%;
+        }
+        .full-map-container {
+            height: calc(100vh - 120px);
+            width: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        
+        /* Estilos para o geocoder MapLibre na navbar */
+        #geocoder-container .maplibregl-ctrl-geocoder {
+            min-width: 260px;
+            width: 100%;
+            box-shadow: none;
+            border-radius: 4px;
+        }
+        #geocoder-container .maplibregl-ctrl-geocoder .maplibregl-ctrl-geocoder--input {
+            height: 32px;
+            padding: 4px 8px;
+            font-size: 0.9rem;
+        }
+        #geocoder-container .maplibregl-ctrl-geocoder .maplibregl-ctrl-geocoder--button {
+            display: none;
+        }
+        #map-frame {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        #map-frame {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+        .alert {
+            margin-bottom: 20px;
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 4px;
+            color: white;
+            font-weight: bold;
+        }
+        .detail-row {
+            margin-bottom: 10px;
+        }
+        .detail-label {
+            font-weight: bold;
+        }
+        .full-width-container {
+            width: 100%;
+            max-width: 100%;
+            padding-left: 0;
+            padding-right: 0;
+            margin-left: 0;
+            margin-right: 0;
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="{{ url_for('dashboard') }}">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo" height="30" class="d-inline-block align-text-top me-2">
+                MAPA DE ESTRUTURAS
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('dashboard') }}">Dashboard</a>
+                    </li>
+                    {% if user_role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('admin_dashboard') }}">
+                            <i class="bi bi-speedometer2 me-1"></i> Painel de Atividades
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('users') }}">
+                            <i class="bi bi-people-fill me-1"></i> Gerenciar Usuários
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <div class="d-flex align-items-center">
+                    <span class="navbar-text me-3">
+                        Olá, {{ user_name }}!
+                    </span>
+                    <div id="geocoder-container" class="me-3" style="width: 300px; display: block;"></div>
+                    <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">Sair</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <!-- Mensagens Flash -->
+    <div class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category if category != 'error' else 'danger' }} mb-0 mt-2">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+    </div>
+
+    <div class="full-width-container">
+        <div class="container">
+            <div class="row mt-2">
+                <div class="col-md-12">
+                    <div class="filter-container shadow-sm">
+                        <h5 class="mb-3 text-primary">Filtrar Mapa</h5>
+                        <form id="filter-form" action="javascript:void(0);" onsubmit="carregarMapa(event)">
+                            <div class="row">
+                                <div class="col-md-5 mb-3">
+                                    <label for="empresa" class="form-label small fw-bold">Empresa</label>
+                                    <select class="form-select form-select-sm" id="empresa" name="empresa">
+                                        <option value="">Todas</option>
+                                        {% for empresa in empresas %}
+                                        <option value="{{ empresa }}">{{ empresa }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-5 mb-3">
+                                    <label for="municipio" class="form-label small fw-bold">Município</label>
+                                    <select class="form-select form-select-sm" id="municipio" name="municipio">
+                                        <option value="">Todos</option>
+                                        {% for municipio in municipios %}
+                                        <option value="{{ municipio }}">{{ municipio }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-md-2 mb-3 d-flex align-items-end">
+                                    <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-search me-1"></i>Visualizar</button>
+                                </div>
+                            </div>
+                        </form>
+                        <div id="quantidade-pontos" class="mt-3 fw-bold px-2 py-1 rounded-pill bg-light text-primary d-inline-block"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="mapa-container" style="display: none;" class="full-width-container">
+            <div class="container">
+                <div class="d-flex justify-content-between align-items-center mb-2 mt-2">
+                    <div>
+                        <h4 class="d-inline-block me-3">Mapa de estruturas</h4>
+                        <span id="pontos-selecionados-contador" class="badge bg-warning text-dark" style="display: none;">0 pontos selecionados</span>
+                    </div>
+                    <div>
+                        <button type="button" id="btn-desenhar-poligono" class="btn btn-primary me-2" onclick="toggleModoDesenho()"><i class="bi bi-pentagon"></i> Desenhar Área</button>
+                        <button type="button" id="btn-fechar-poligono" class="btn btn-info me-2" onclick="fecharPoligono()" style="display: none;"><i class="bi bi-check2-square"></i> Fechar Polígono</button>
+                        <button type="button" id="btn-download-mapa" class="btn btn-success me-2" onclick="downloadMapa()"><i class="bi bi-download"></i> Baixar Mapa</button>
+                        <button type="button" id="btn-exportar-txt" class="btn btn-success me-2" style="display: none;" onclick="exportarSelecaoTXT()"><i class="bi bi-file-earmark-text"></i> Exportar TXT</button>
+                        <button type="button" id="btn-exportar-excel" class="btn btn-success me-2" style="display: none;" onclick="exportarSelecaoExcel()"><i class="bi bi-file-earmark-spreadsheet"></i> Exportar API</button>
+                        <span id="export-loading" class="spinner-border spinner-border-sm text-white align-middle ms-2" role="status" aria-hidden="true" style="display: none;"></span>
+                        <span id="export-loading-text" class="visually-hidden" aria-live="polite">Gerando Excel...</span>
+                        <button type="button" id="btn-exportar-imagem" class="btn btn-info me-2" style="display: none;" onclick="exportarSelecaoImagem()"><i class="bi bi-image"></i> Exportar Mapa</button>
+                        <button type="button" id="btn-limpar-selecao" class="btn btn-danger me-2" style="display: none;" onclick="limparSelecao()"><i class="bi bi-trash"></i> Limpar Seleção</button>
+                        <button type="button" class="btn btn-secondary" onclick="voltarParaFiltros()"><i class="bi bi-arrow-left"></i> Voltar</button>
+                    </div>
+                </div>
+            </div>
+            <div class="full-map-container">
+                <iframe id="map-frame" name="map-frame" src="about:blank"></iframe>
+            </div>
+        </div>
+        <div class="container">
+            <div id="filtros-info" class="alert alert-info mt-2">
+                <i class="bi bi-info-circle-fill"></i> Preencha os filtros e clique em "Visualizar" para ver o mapa.
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para atualização de dados -->
+    <div class="modal fade" id="atualizarDadosModal" tabindex="-1" aria-labelledby="atualizarDadosModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="atualizarDadosModalLabel">Atualização de Dados</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="atualizar-dados-spinner" class="text-center mb-3">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Processando...</span>
+                        </div>
+                        <p>Iniciando atualização de dados...</p>
+                    </div>
+                    <div id="atualizar-dados-mensagem" class="alert alert-info">
+                        <p>Esta operação irá processar o arquivo Excel e gerar arquivos JSON para cada município.</p>
+                        <p>O sistema continuará funcionando normalmente durante a atualização.</p>
+                        <p>Deseja continuar?</p>
+                    </div>
+                    <div id="atualizar-dados-resultado" class="alert alert-success" style="display: none;"></div>
+                    <div id="atualizar-dados-erro" class="alert alert-danger" style="display: none;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                    <button type="button" id="btn-confirmar-atualizacao" class="btn btn-primary">Atualizar Dados</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal para exibir detalhes do ponto -->
+    <div class="modal fade" id="pontoDetalhesModal" tabindex="-1" aria-labelledby="pontoDetalhesModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="pontoDetalhesModalLabel">Detalhes do Ponto</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="text-center mb-3" id="loading-spinner">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Carregando...</span>
+                        </div>
+                        <p>Carregando detalhes...</p>
+                    </div>
+                    <div id="ponto-detalhes" style="display: none;">
+                        <div class="detail-row">
+                            <div class="detail-label">ID do Sistema:</div>
+                            <div id="ponto-id"></div>
+                        </div>
+                        <!-- ID Original removido conforme solicitado -->
+                        <div class="detail-row">
+                            <div class="detail-label">Status:</div>
+                            <div id="ponto-status-container">
+                                <span id="ponto-status" class="status-badge"></span>
+                            </div>
+                        </div>
+                        <div class="detail-row">
+                            <div class="detail-label">Município:</div>
+                            <div id="ponto-municipio"></div>
+                        </div>
+                        <div class="detail-row">
+                            <div class="detail-label">Empresa:</div>
+                            <div id="ponto-empresa"></div>
+                        </div>
+                        <div class="detail-row">
+                            <div class="detail-label">Coordenadas:</div>
+                            <div id="ponto-coordenadas"></div>
+                        </div>
+                        <div class="detail-row">
+                            <div class="detail-label">Ocupantes:</div>
+                            <div id="ponto-ocupantes"></div>
+                        </div>
+                        <div class="detail-row">
+                            <div class="detail-label">Empresas Ocupantes:</div>
+                            <div id="ponto-empresas-ocupantes"></div>
+                        </div>
+                        <div class="detail-row">
+                            <div class="detail-label">Quantidade de Empresas:</div>
+                            <div id="ponto-qtd-empresas"></div>
+                        </div>
+                        <div class="detail-row">
+                            <div class="detail-label">Atividade:</div>
+                            <div id="ponto-atividade"></div>
+                        </div>
+                    </div>
+                    <div id="erro-detalhes" class="alert alert-danger" style="display: none;">
+                        Não foi possível carregar os detalhes do ponto. Por favor, tente novamente.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Leaflet e Leaflet.Draw JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+    <!-- Implementação própria para point-in-polygon -->
+    <script>
+        // Função para verificar se um ponto está dentro de um polígono
+        function pointInPolygon(point, polygon) {
+            // Ray casting algorithm
+            let inside = false;
+            const x = point[0], y = point[1];
+            
+            for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+                const xi = polygon[i][0], yi = polygon[i][1];
+                const xj = polygon[j][0], yj = polygon[j][1];
+                
+                const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            
+            return inside;
+        }
+    </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Oculta controles antigos dependentes do Folium ate reimplementacao no MapLibre
+            ['btn-desenhar-poligono','btn-fechar-poligono','btn-exportar-txt','btn-exportar-excel','btn-exportar-imagem','btn-limpar-selecao','btn-download-mapa'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.style.display = 'none';
+                }
+            });
+
+            // Função para atualizar a contagem de pontos quando os filtros mudam
+            function atualizarQuantidadePontos() {
+                const municipio = document.getElementById('municipio').value;
+                const empresa = document.getElementById('empresa').value;
+                
+                fetch('{{ url_for("get_data") }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ 
+                        municipio: municipio,
+                        empresa: empresa
+                    }),
+                })
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('quantidade-pontos').textContent = 
+                        `Quantidade de pontos: ${data.quantidade}`;
+                })
+                .catch(error => {
+                    console.error('Erro ao obter dados:', error);
+                });
+            }
+            
+            // Função para atualizar municípios com base na empresa selecionada
+            function atualizarMunicipios() {
+                const empresa = document.getElementById('empresa').value;
+                const municipioSelect = document.getElementById('municipio');
+                
+                // Mostra um indicador de carregamento no select de municípios
+                municipioSelect.disabled = true;
+                
+                // Salva o valor atual do município para tentar restaurar depois
+                const municipioAtual = municipioSelect.value;
+                
+                fetch('{{ url_for("get_municipios_por_empresa") }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ 
+                        empresa: empresa
+                    }),
+                })
+                .then(response => response.json())
+                .then(data => {
+                    // Limpa as opções atuais
+                    municipioSelect.innerHTML = '';
+                    
+                    // Adiciona a opção "Todos"
+                    const todosOption = document.createElement('option');
+                    todosOption.value = '';
+                    todosOption.textContent = 'Todos';
+                    municipioSelect.appendChild(todosOption);
+                    
+                    // Adiciona as opções de municípios
+                    if (data.municipios && data.municipios.length > 0) {
+                        data.municipios.forEach(municipio => {
+                            const option = document.createElement('option');
+                            option.value = municipio;
+                            option.textContent = municipio;
+                            municipioSelect.appendChild(option);
+                            
+                            // Se este era o município selecionado anteriormente, seleciona-o novamente
+                            if (municipio === municipioAtual) {
+                                option.selected = true;
+                            }
+                        });
+                    }
+                    
+                    // Reativa o select de municípios
+                    municipioSelect.disabled = false;
+                    
+                    // Atualiza a contagem de pontos após atualizar os municípios
+                    atualizarQuantidadePontos();
+                })
+                .catch(error => {
+                    console.error('Erro ao obter municípios:', error);
+                    // Reativa o select de municípios mesmo em caso de erro
+                    municipioSelect.disabled = false;
+                });
+            }
+            
+            // Adiciona listeners para os selects
+            document.getElementById('municipio').addEventListener('change', atualizarQuantidadePontos);
+            document.getElementById('empresa').addEventListener('change', function() {
+                atualizarMunicipios();
+            });
+            
+            // Chama a função de atualizar municípios na inicialização
+            atualizarMunicipios();
+            
+            // Atualiza a contagem inicial
+            atualizarQuantidadePontos();
+            
+            // Inicializa o geocoder MapLibre no navbar
+            criarGeocoderNavbar();
+        });
+        
+        // Geocoder MapLibre no navbar (substitui o plugin do Folium)
+        function criarGeocoderNavbar() {
+            const container = document.getElementById('geocoder-container');
+            const iframe = document.getElementById('map-frame');
+            if (!container || !iframe) return;
+            if (window._navbarGeocoderInicializado) return;
+            window._navbarGeocoderInicializado = true;
+
+            const geocodingService = {
+                forwardGeocode: async (config) => {
+                    const query = (config.query || '').trim();
+                    if (!query) return { type: 'FeatureCollection', features: [] };
+                    const limit = config.limit || 5;
+                    const url = `https://nominatim.openstreetmap.org/search?format=geojson&limit=${limit}&addressdetails=1&q=${encodeURIComponent(query)}`;
+                    const response = await fetch(url, {
+                        headers: {
+                            'Accept': 'application/json',
+                            'User-Agent': 'mapa-login/1.0'
+                        }
+                    });
+                    const data = await response.json();
+                    const features = (data.features || []).map((feature, idx) => {
+                        const center = feature.geometry && feature.geometry.coordinates;
+                        return {
+                            type: 'Feature',
+                            geometry: feature.geometry,
+                            properties: feature.properties || {},
+                            center: center,
+                            place_name: (feature.properties && feature.properties.display_name) || query,
+                            text: (feature.properties && feature.properties.display_name) || query,
+                            relevance: feature.properties && feature.properties.importance ? feature.properties.importance : 1 - idx * 0.01
+                        };
+                    });
+                    return { type: 'FeatureCollection', features };
+                }
+            };
+
+            const navbarGeocoder = new MaplibreGeocoder(geocodingService, {
+                maplibregl: maplibregl,
+                marker: false,
+                showResultsWhileTyping: false,
+                flyTo: false,
+                placeholder: 'Buscar endereço...'
+            });
+
+            navbarGeocoder.addTo(container);
+
+            navbarGeocoder.on('result', (ev) => {
+                const result = ev.result || {};
+                const coords = result.center || (result.geometry && result.geometry.coordinates);
+                if (!iframe.contentWindow) {
+                    alert('Mapa não carregado. Aguarde e tente novamente.');
+                    return;
+                }
+                if (Array.isArray(coords) && coords.length >= 2) {
+                    iframe.contentWindow.postMessage({
+                        action: 'focusCoordinates',
+                        coords: coords,
+                        label: result.place_name || result.text || ''
+                    }, '*');
+                } else if (result.place_name) {
+                    iframe.contentWindow.postMessage({
+                        action: 'searchAddress',
+                        query: result.place_name
+                    }, '*');
+                }
+            });
+
+            navbarGeocoder.on('error', () => {
+                alert('Erro ao buscar endereço. Verifique sua conexão e tente novamente.');
+            });
+        }
+
+        // Funcao para carregar o mapa na mesma pagina MapLibre dedicada
+        function carregarMapa(event) {
+            event.preventDefault();
+            document.getElementById('mapa-container').style.display = 'block';
+            document.getElementById('filtros-info').style.display = 'none';
+            document.querySelector('.filter-container').style.display = 'none';
+            ['btn-desenhar-poligono', 'btn-download-mapa'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (btn) {
+                    btn.style.display = 'inline-block';
+                }
+            });
+            const municipio = document.getElementById('municipio').value;
+            const empresa = document.getElementById('empresa').value;
+            const iframe = document.getElementById('map-frame');
+            const params = new URLSearchParams();
+            if (municipio) params.append('municipio', municipio);
+            if (empresa) params.append('empresa', empresa);
+            iframe.src = "{{ url_for('maplibre_map') }}" + (params.toString() ? '?' + params.toString() : '');
+            fetch("{{ url_for('get_data') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ municipio: municipio, empresa: empresa })
+            })
+            .then(response => response.json())
+            .then(data => {
+                todosOsPontos = data.pontos;
+                const contador = document.getElementById('quantidade-pontos');
+                if (contador) {
+                    contador.textContent = `Pontos carregados: ${data.quantidade || (data.pontos ? data.pontos.length : 0)}`;
+                }
+            })
+            .catch(error => {
+                console.error('Erro ao obter dados dos pontos:', error);
+            });
+        }
+
+// Variáveis para controlar os pontos selecionados e o modo de desenho
+        let pontosSelecionados = {};
+        let modoDesenhoAtivo = false;
+        let todosOsPontos = [];
+        
+        // Função para voltar para a tela de filtros
+        function voltarParaFiltros() {
+            document.getElementById('mapa-container').style.display = 'none';
+            document.getElementById('filtros-info').style.display = 'block';
+            document.querySelector('.filter-container').style.display = 'block';
+        }
+        
+        // Adiciona estilo CSS para o efeito de pulsar nos pontos selecionados
+        function adicionarEstiloPulsar() {
+            const iframe = document.getElementById('map-frame');
+            if (iframe.contentWindow) {
+                try {
+                    // Verifica se o estilo já existe
+                    if (!iframe.contentWindow.document.getElementById('pulsar-style')) {
+                        const styleElement = iframe.contentWindow.document.createElement('style');
+                        styleElement.id = 'pulsar-style';
+                        styleElement.textContent = `
+                        @keyframes pulsar {
+                                0% { transform: scale(1); opacity: 1; }
+                                50% { transform: scale(1.5); opacity: 0.7; }
+                                100% { transform: scale(1); opacity: 1; }
+                            }
+                            .marcador-selecionado {
+                                color: #0d6efd !important;
+                                filter: drop-shadow(0 0 10px rgba(13, 110, 253, 0.8));
+                                z-index: 1000 !important;
+                                animation: pulsar 1.5s infinite ease-in-out;
+                                transform-origin: center;
+                                position: relative;
+                            }
+                            .marcador-selecionado::before,
+                            .marcador-selecionado::after {
+                                content: '';
+                                position: absolute;
+                                width: 20px;
+                                height: 4px;
+                                background-color: #0d6efd;
+                                top: 50%;
+                                left: 50%;
+                                transform: translate(-50%, -50%) rotate(45deg);
+                                z-index: 1001;
+                                box-shadow: 0 0 6px rgba(13, 110, 253, 0.6);
+                            }
+                            .marcador-selecionado::after {
+                                transform: translate(-50%, -50%) rotate(-45deg);
+                            }
+                            .marcador-selecionado-circle {
+                                stroke: #0d6efd !important;
+                                stroke-width: 3 !important;
+                                fill: #0d6efd !important;
+                                fill-opacity: 0.6 !important;
+                                r: 12 !important;
+                                z-index: 999 !important;
+                            }
+                        `;
+                        iframe.contentWindow.document.head.appendChild(styleElement);
+                    }
+                } catch (e) {
+                    console.log('Não foi possível adicionar o estilo de pulsar:', e);
+                }
+            }
+        }
+        
+        // Função para centralizar o mapa em um ponto
+        function centralizarMapa(lat, lng) {
+            const iframe = document.getElementById('map-frame');
+            if (iframe.contentWindow) {
+                try {
+                    // Executa um script dentro do iframe para centralizar o mapa
+                    const script = `
+                        (function() {
+                            try {
+                                // Tenta encontrar o objeto de mapa
+                                let map = null;
+                                for (let key in window) {
+                                    if (window[key] instanceof L.Map) {
+                                        map = window[key];
+                                        break;
+                                    }
+                                }
+                                
+                                if (map) {
+                                    // Centraliza o mapa na posição do ponto
+                                    map.setView([${lat}, ${lng}], 18);
+                                    return true;
+                                }
+                                return false;
+                            } catch(e) {
+                                console.error('Erro ao centralizar mapa:', e);
+                                return false;
+                            }
+                        })();
+                    `;
+                    
+                    // Executa o script no iframe
+                    iframe.contentWindow.eval(script);
+                } catch (e) {
+                    console.log('Não foi possível centralizar o mapa:', e);
+                }
+            }
+        }
+        
+        // Função para adicionar um marcador de seleção no mapa
+        function adicionarMarcadorSelecao(id, lat, lng) {
+            const iframe = document.getElementById('map-frame');
+            if (iframe.contentWindow) {
+                try {
+                    // Cria um script para adicionar o marcador no mapa
+                    const script = `
+                        (function() {
+                            try {
+                                // Verifica se já existe um marcador de seleção para este ID
+                                if (window.marcadoresSelecao === undefined) {
+                                    window.marcadoresSelecao = {};
+                                }
+                                
+                                // Remove o marcador existente se houver
+                                if (window.marcadoresSelecao['${id}']) {
+                                    window.marcadoresSelecao['${id}'].remove();
+                                    delete window.marcadoresSelecao['${id}'];
+                                    return false; // Indica que removeu o marcador
+                                }
+                                
+                                // Encontra o objeto de mapa
+                                let map = null;
+                                for (let key in window) {
+                                    if (window[key] instanceof L.Map) {
+                                        map = window[key];
+                                        break;
+                                    }
+                                }
+                                
+                                if (!map) return false;
+                                
+                                // Cria um ícone personalizado para o X
+                                const xIcon = L.divIcon({
+                                    html: '<div style="position: relative; width: 30px; height: 30px;">' +
+                                          '<div style="position: absolute; width: 30px; height: 6px; background-color: #0d6efd; top: 12px; transform: rotate(45deg);"></div>' +
+                                          '<div style="position: absolute; width: 30px; height: 6px; background-color: #0d6efd; top: 12px; transform: rotate(-45deg);"></div>' +
+                                          '<div style="position: absolute; width: 16px; height: 16px; background-color: white; border-radius: 50%; top: 7px; left: 7px; z-index: -1;"></div>' +
+                                          '</div>',
+                                    className: 'marcador-selecao-x',
+                                    iconSize: [30, 30],
+                                    iconAnchor: [15, 15]
+                                });
+                                
+                                // Adiciona o marcador ao mapa
+                                const marker = L.marker([${lat}, ${lng}], {icon: xIcon, zIndexOffset: 1000}).addTo(map);
+                                
+                                // Armazena o marcador para poder removê-lo depois
+                                window.marcadoresSelecao['${id}'] = marker;
+                                return true; // Indica que adicionou o marcador
+                            } catch(e) {
+                                console.error('Erro ao adicionar marcador de seleção:', e);
+                                return false;
+                            }
+                        })();
+                    `;
+                    
+                    // Executa o script no iframe e retorna o resultado
+                    return iframe.contentWindow.eval(script);
+                } catch (e) {
+                    console.log('Não foi possível adicionar o marcador de seleção:', e);
+                    return false;
+                }
+            }
+            return false;
+        }
+        
+        // Função para alternar a seleção de um ponto
+        function toggleSelecao(id, lat, lng) {
+            try {
+                // Adiciona ou remove o marcador de seleção (X) no mapa
+                const marcadorAdicionado = adicionarMarcadorSelecao(id, lat, lng);
+                
+                if (pontosSelecionados[id]) {
+                    // Se já está selecionado, remove a seleção
+                    delete pontosSelecionados[id];
+                } else {
+                    // Se não está selecionado, adiciona à seleção
+                    pontosSelecionados[id] = { id, lat, lng };
+                    
+                    // Centraliza o mapa no ponto selecionado
+                    centralizarMapa(lat, lng);
+                }
+            } catch (e) {
+                console.log('Erro ao alternar seleção do ponto:', e);
+            }
+            
+            // Atualiza o contador e os botões
+            atualizarContadorSelecao();
+            enviarSelecaoParaIframe();
+        }
+        
+        // Função para atualizar o contador de pontos selecionados
+        function atualizarContadorSelecao() {
+            const contador = document.getElementById('pontos-selecionados-contador');
+            const btnExportarTXT = document.getElementById('btn-exportar-txt');
+            const btnExportarExcel = document.getElementById('btn-exportar-excel');
+            const btnExportarImagem = document.getElementById('btn-exportar-imagem');
+            const btnLimparSelecao = document.getElementById('btn-limpar-selecao');
+            
+            const quantidade = Object.keys(pontosSelecionados).length;
+            
+            if (quantidade > 0) {
+                contador.textContent = `${quantidade} ponto${quantidade > 1 ? 's' : ''} selecionado${quantidade > 1 ? 's' : ''}`;
+                contador.style.display = 'inline-block';
+                btnExportarTXT.style.display = 'inline-block';
+                btnExportarExcel.style.display = 'inline-block';
+                btnExportarImagem.style.display = 'inline-block';
+                btnLimparSelecao.style.display = 'inline-block';
+            } else {
+                contador.style.display = 'none';
+                btnExportarTXT.style.display = 'none';
+                btnExportarExcel.style.display = 'none';
+                btnExportarImagem.style.display = 'none';
+                btnLimparSelecao.style.display = 'none';
+            }
+        }
+        
+        // Função para limpar todas as seleções
+        function limparSelecao() {
+            pontosSelecionados = {};
+            atualizarContadorSelecao();
+            enviarSelecaoParaIframe();
+
+            const iframe = document.getElementById('map-frame');
+            const iframeWindow = iframe ? iframe.contentWindow : null;
+            if (iframeWindow) {
+                iframeWindow.postMessage({ action: 'clearSelection' }, '*');
+                try {
+                    const script = `
+                        (function() {
+                            try {
+                                // Remove todos os marcadores de seleção
+                                if (window.marcadoresSelecao) {
+                                    for (let id in window.marcadoresSelecao) {
+                                        if (window.marcadoresSelecao[id]) {
+                                            window.marcadoresSelecao[id].remove();
+                                        }
+                                    }
+                                    window.marcadoresSelecao = {};
+                                }
+                                return true;
+                            } catch(e) {
+                                console.error('Erro ao limpar marcadores de seleção:', e);
+                                return false;
+                            }
+                        })();
+                    `;
+
+                    iframeWindow.eval(script);
+                } catch (e) {
+                    console.log('Não foi possível limpar os marcadores de seleção:', e);
+                }
+            }
+
+            fecharPoligono();
+        }
+        
+        // Função para fazer o download do mapa com apenas os pontos selecionados
+        function downloadMapa() {
+            // Verifica se há pontos selecionados
+            const pontosSelecionadosIds = Object.keys(pontosSelecionados);
+            if (pontosSelecionadosIds.length === 0) {
+                alert('Selecione pelo menos um ponto para baixar o mapa. Clique nos pontos do mapa para selecionar.');
+                return;
+            }
+            
+            // Cria uma nova requisição para obter apenas os pontos selecionados
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '/visualizar_mapa_selecionados';
+            form.target = '_blank';
+            
+            // Adiciona os IDs dos pontos selecionados como um campo oculto
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'pontos_selecionados';
+            input.value = JSON.stringify(pontosSelecionadosIds);
+            form.appendChild(input);
+            
+            // Adiciona o formulário ao documento e o submete
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
+        }
+        
+        // Função para exportar os IDs selecionados para um arquivo TXT
+        function exportarSelecaoTXT() {
+            const ids = Object.keys(pontosSelecionados);
+            
+            if (ids.length === 0) {
+                alert('Selecione pelo menos um ponto para exportar.');
+                return;
+            }
+            
+            fetch('{{ url_for("exportar_selecao_txt") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ ids: ids })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Cria um link para download e clica nele automaticamente
+                    const link = document.createElement('a');
+                    link.href = data.download_url;
+                    link.download = data.download_url.split('/').pop();
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    
+                    alert(data.message);
+                } else {
+                    alert('Erro ao gerar arquivo: ' + (data.error || 'Erro desconhecido'));
+                }
+            })
+            .catch(error => {
+                console.error('Erro:', error);
+                alert('Erro ao processar a solicitação. Verifique o console para mais detalhes.');
+            });
+        }
+
+        function setExportLoading(visible) {
+            const spinner = document.getElementById('export-loading');
+            const button = document.getElementById('btn-exportar-excel');
+            if (spinner) {
+                spinner.style.display = visible ? 'inline-block' : 'none';
+            }
+            if (button) {
+                button.disabled = visible;
+            }
+        }
+
+        // Função para exportar os pontos selecionados para um arquivo Excel
+        function exportarSelecaoExcel() {
+            const ids = Object.keys(pontosSelecionados);
+            
+            if (ids.length === 0) {
+                alert('Selecione pelo menos um ponto para exportar.');
+                return;
+            }
+            
+            // Solicita o número da atividade
+            const numeroAtividade = prompt('Digite o número da atividade:');
+            
+            if (!numeroAtividade || numeroAtividade.trim() === '') {
+                alert('Número da atividade é obrigatório.');
+                return;
+            }
+            
+            setExportLoading(true);
+
+            fetch('{{ url_for("exportar_selecao_excel") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ ids: ids, numero_atividade: numeroAtividade.trim() })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Cria um link para download e clica nele automaticamente
+                    const link = document.createElement('a');
+                    link.href = data.download_url;
+                    link.download = data.download_url.split('/').pop();
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    
+                    alert(data.message);
+                } else {
+                    alert('Erro ao gerar arquivo Excel: ' + (data.message || 'Erro desconhecido'));
+                }
+            })
+            .catch(error => {
+                console.error('Erro:', error);
+                alert('Erro ao processar a solicitação. Verifique o console para mais detalhes.');
+            })
+            .finally(() => {
+                setExportLoading(false);
+            });
+        }
+        
+        // Função para exportar uma imagem do mapa com os pontos selecionados
+        function exportarSelecaoImagem() {
+            const pontos = Object.values(pontosSelecionados);
+            
+            if (pontos.length === 0) {
+                alert('Selecione pelo menos um ponto para exportar.');
+                return;
+            }
+            
+            // Solicita o número da atividade
+            const numeroAtividade = prompt('Digite o número da atividade:');
+            
+            if (!numeroAtividade || numeroAtividade.trim() === '') {
+                alert('Número da atividade é obrigatório.');
+                return;
+            }
+            
+            // Pergunta ao usuário se deseja realizar o download do mapa
+            if (confirm('Deseja realizar o download do mapa com os pontos selecionados?')) {
+                fetch('{{ url_for("exportar_selecao_imagem") }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ pontos: pontos, atividade: numeroAtividade.trim() })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // Abre a imagem do mapa em uma nova aba
+                        window.open(data.view_url, '_blank');
+                        alert(data.message);
+                    } else {
+                        alert('Erro ao gerar imagem: ' + (data.error || 'Erro desconhecido'));
+                    }
+                })
+                .catch(error => {
+                    console.error('Erro:', error);
+                    alert('Erro ao processar a solicitação. Verifique o console para mais detalhes.');
+                });
+            }
+        }
+        
+        // Função para verificar se um ponto está dentro de um polígono
+        // Implementação do algoritmo ray-casting
+        function pointInPolygon(point, polygon) {
+            // Extraí as coordenadas do ponto
+            const x = point[0];
+            const y = point[1];
+            
+            let inside = false;
+            for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+                const xi = polygon[i][0], yi = polygon[i][1];
+                const xj = polygon[j][0], yj = polygon[j][1];
+                
+                const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            
+            return inside;
+        }
+        
+        // Função para ativar/desativar o modo de desenho de polígono
+        function toggleModoDesenho() {
+            const iframe = document.getElementById('map-frame');
+            if (!iframe.contentWindow) {
+                alert('O mapa ainda não foi carregado completamente.');
+                return;
+            }
+            
+            modoDesenhoAtivo = !modoDesenhoAtivo;
+            const btnDesenhar = document.getElementById('btn-desenhar-poligono');
+            const btnFechar = document.getElementById('btn-fechar-poligono');
+            
+            if (modoDesenhoAtivo) {
+                btnDesenhar.classList.remove('btn-primary');
+                btnDesenhar.classList.add('btn-warning');
+                btnDesenhar.innerHTML = '<i class="bi bi-pentagon-fill"></i> Cancelar Desenho';
+                if (btnFechar) {
+                    btnFechar.style.display = 'inline-block';
+                }
+                
+                // Envia mensagem para o iframe para ativar o modo de desenho
+                iframe.contentWindow.postMessage({ action: 'activateDrawing' }, '*');
+            } else {
+                btnDesenhar.classList.remove('btn-warning');
+                btnDesenhar.classList.add('btn-primary');
+                btnDesenhar.innerHTML = '<i class="bi bi-pentagon"></i> Desenhar Área';
+                if (btnFechar) {
+                    btnFechar.style.display = 'none';
+                }
+                
+                // Envia mensagem para o iframe para desativar o modo de desenho
+                iframe.contentWindow.postMessage({ action: 'deactivateDrawing' }, '*');
+            }
+        }
+        
+        function fecharPoligono() {
+            const iframe = document.getElementById('map-frame');
+            if (!iframe.contentWindow) {
+                alert('O mapa ainda não foi carregado.');
+                return;
+            }
+
+            iframe.contentWindow.postMessage({ action: 'closePolygon' }, '*');
+            modoDesenhoAtivo = false;
+            const btnDesenhar = document.getElementById('btn-desenhar-poligono');
+            const btnFechar = document.getElementById('btn-fechar-poligono');
+            if (btnDesenhar) {
+                btnDesenhar.classList.remove('btn-warning');
+                btnDesenhar.classList.add('btn-primary');
+                btnDesenhar.innerHTML = '<i class="bi bi-pentagon"></i> Desenhar Área';
+            }
+            if (btnFechar) {
+                btnFechar.style.display = 'none';
+            }
+        }
+        
+        function enviarSelecaoParaIframe() {
+            const iframe = document.getElementById('map-frame');
+            if (!iframe || !iframe.contentWindow) {
+                return;
+            }
+
+            iframe.contentWindow.postMessage({
+                action: 'highlightPoints',
+                pontos: Object.values(pontosSelecionados)
+            }, '*');
+        }
+        
+        // Função para processar o polígono desenhado e selecionar pontos
+        function processarPoligonoDesenhado(poligono) {
+            if (!todosOsPontos || todosOsPontos.length === 0) {
+                alert('Não há pontos disponíveis para seleção.');
+                return;
+            }
+            
+            // Converte o polígono para o formato esperado pelo algoritmo point-in-polygon
+            const poligonoFormatado = poligono.map(coord => [coord.lat, coord.lng]);
+            
+            // Conta quantos pontos foram selecionados antes
+            const pontosAntes = Object.keys(pontosSelecionados).length;
+            
+            // Array para armazenar os IDs dos pontos que serão selecionados
+            const pontosParaSelecionar = [];
+            
+            console.log('Processando polígono com', todosOsPontos.length, 'pontos disponíveis');
+            
+            // Verifica cada ponto e seleciona se estiver dentro do polígono
+            todosOsPontos.forEach(ponto => {
+                // Garante que estamos usando as propriedades corretas
+                const lat = ponto.lat;
+                const lon = ponto.lon || ponto.lng; // Aceita ambos os formatos
+                const pontoCoord = [lat, lon];
+                
+                // Verifica se o ponto está dentro do polígono
+                try {
+                    // Usa nossa própria implementação de pointInPolygon
+                    if (pointInPolygon(pontoCoord, poligonoFormatado)) {
+                        // Adiciona à lista de pontos para selecionar se ainda não estiver selecionado
+                        if (!pontosSelecionados[ponto.id]) {
+                            pontosParaSelecionar.push({
+                                id: ponto.id,
+                                lat: lat,
+                                lng: lon  // Usamos lng consistentemente para a interface
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.error('Erro ao verificar ponto no polígono:', e, ponto);
+                }
+            });
+            
+            console.log('Encontrados', pontosParaSelecionar.length, 'pontos dentro do polígono');
+            
+            // Seleciona os pontos em lotes para melhorar o desempenho
+            console.log('Adicionando marcadores para', pontosParaSelecionar.length, 'pontos');
+            
+            pontosParaSelecionar.forEach(ponto => {
+                // Adiciona o ponto ao objeto de pontos selecionados
+                pontosSelecionados[ponto.id] = ponto;
+                
+                // Adiciona o marcador de seleção (X) no mapa
+                try {
+                    console.log('Adicionando marcador para ponto:', ponto.id, 'em', ponto.lat, ponto.lng);
+                    const resultado = adicionarMarcadorSelecao(ponto.id, ponto.lat, ponto.lng);
+                    console.log('Resultado da adição do marcador:', resultado ? 'Sucesso' : 'Falha/Remoção');
+                } catch (e) {
+                    console.error('Erro ao adicionar marcador de seleção para o ponto:', ponto.id, e);
+                    // Silencia erros individuais para não interromper o processo
+                }
+            });
+            
+            // Atualiza o contador e os botões
+            atualizarContadorSelecao();
+            enviarSelecaoParaIframe();
+            
+            // Mostra quantos pontos foram adicionados
+            const pontosDepois = Object.keys(pontosSelecionados).length;
+            const pontosAdicionados = pontosDepois - pontosAntes;
+            
+            if (pontosAdicionados > 0) {
+                alert(`${pontosAdicionados} pontos foram adicionados à seleção.`);
+            } else {
+                alert('Nenhum ponto foi encontrado dentro da área desenhada.');
+            }
+        }
+        
+        // Configura o listener de mensagens do iframe
+          window.addEventListener('message', function(event) {
+              const action = event.data && event.data.action;
+              if (!action) {
+                  return;
+              }
+
+              if (action === 'polygonDrawn') {
+                  processarPoligonoDesenhado(event.data.polygon);
+                  return;
+              }
+
+              if (action === 'closePolygonViaKey') {
+                  fecharPoligono();
+              }
+          });
+
+        document.addEventListener('keydown', function(event) {
+            if (!modoDesenhoAtivo) return;
+            const target = event.target;
+            if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+                return;
+            }
+
+            if (event.key.toLowerCase() === 'x') {
+                event.preventDefault();
+                fecharPoligono();
+            }
+        });
+        
+        // Função para atualizar os dados
+        function iniciarAtualizacaoDados() {
+            // Mostra o modal
+            const modal = new bootstrap.Modal(document.getElementById('atualizarDadosModal'));
+            modal.show();
+            
+            // Esconde o spinner inicialmente
+            document.getElementById('atualizar-dados-spinner').style.display = 'none';
+            document.getElementById('atualizar-dados-mensagem').style.display = 'block';
+            document.getElementById('atualizar-dados-resultado').style.display = 'none';
+            document.getElementById('atualizar-dados-erro').style.display = 'none';
+            document.getElementById('btn-confirmar-atualizacao').style.display = 'block';
+        }
+        
+        // Função para confirmar a atualização dos dados
+        function confirmarAtualizacaoDados() {
+            // Mostra o spinner e esconde a mensagem
+            document.getElementById('atualizar-dados-spinner').style.display = 'block';
+            document.getElementById('atualizar-dados-mensagem').style.display = 'none';
+            document.getElementById('atualizar-dados-resultado').style.display = 'none';
+            document.getElementById('atualizar-dados-erro').style.display = 'none';
+            document.getElementById('btn-confirmar-atualizacao').style.display = 'none';
+            
+            // Faz a requisição para atualizar os dados
+            fetch('{{ url_for("atualizar_dados") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({})
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('atualizar-dados-spinner').style.display = 'none';
+                
+                if (data.success) {
+                    // Mostra a mensagem de sucesso
+                    document.getElementById('atualizar-dados-resultado').textContent = data.message;
+                    document.getElementById('atualizar-dados-resultado').style.display = 'block';
+                    
+                    // Inicia o monitoramento do status da atualização
+                    monitorarStatusAtualizacao();
+                } else {
+                    // Mostra a mensagem de erro
+                    document.getElementById('atualizar-dados-erro').textContent = data.message;
+                    document.getElementById('atualizar-dados-erro').style.display = 'block';
+                }
+            })
+            .catch(error => {
+                console.error('Erro:', error);
+                document.getElementById('atualizar-dados-spinner').style.display = 'none';
+                document.getElementById('atualizar-dados-erro').textContent = 'Erro ao processar a solicitação. Verifique o console para mais detalhes.';
+                document.getElementById('atualizar-dados-erro').style.display = 'block';
+            });
+        }
+        
+        // Função para monitorar o status da atualização
+        function monitorarStatusAtualizacao() {
+            const intervalo = setInterval(() => {
+                fetch('{{ url_for("status_atualizacao") }}')
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.processando) {
+                        // Atualização concluída
+                        clearInterval(intervalo);
+                        document.getElementById('atualizar-dados-resultado').textContent = 'Atualização concluída com sucesso! Recarregue a página para ver os dados atualizados.';
+                        
+                        // Adiciona um botão para recarregar a página
+                        const btnRecarregar = document.createElement('button');
+                        btnRecarregar.className = 'btn btn-primary mt-3';
+                        btnRecarregar.textContent = 'Recarregar Página';
+                        btnRecarregar.onclick = () => window.location.reload();
+                        document.getElementById('atualizar-dados-resultado').appendChild(document.createElement('br'));
+                        document.getElementById('atualizar-dados-resultado').appendChild(btnRecarregar);
+                    }
+                })
+                .catch(error => {
+                    console.error('Erro ao verificar status:', error);
+                });
+            }, 5000); // Verifica a cada 5 segundos
+        }
+        
+        // Adiciona o evento ao botão de atualizar dados
+        document.getElementById('btn-atualizar-dados').addEventListener('click', function(e) {
+            e.preventDefault();
+            iniciarAtualizacaoDados();
+        });
+        
+        // Adiciona o evento ao botão de confirmar atualização
+        document.getElementById('btn-confirmar-atualizacao').addEventListener('click', function() {
+            confirmarAtualizacaoDados();
+        });
+        
+        // Expõe as funções para uso global
+        window.carregarMapa = carregarMapa;
+        window.voltarParaFiltros = voltarParaFiltros;
+        window.toggleSelecao = toggleSelecao;
+        window.limparSelecao = limparSelecao;
+        window.exportarSelecaoTXT = exportarSelecaoTXT;
+        window.exportarSelecaoExcel = exportarSelecaoExcel;
+        window.exportarSelecaoImagem = exportarSelecaoImagem;
+        window.toggleModoDesenho = toggleModoDesenho;
+        window.fecharPoligono = fecharPoligono;
+        window.criarGeocoderNavbar = criarGeocoderNavbar;
+        
+        // Função para mostrar detalhes do ponto (chamada pelo iframe)
+        function mostrarDetalhes(pontoId) {
+            // Mostra o modal
+            const detalhesModal = new bootstrap.Modal(document.getElementById('pontoDetalhesModal'));
+            detalhesModal.show();
+            
+            // Mostra o spinner e esconde os detalhes e mensagens de erro
+            document.getElementById('loading-spinner').style.display = 'block';
+            document.getElementById('ponto-detalhes').style.display = 'none';
+            document.getElementById('erro-detalhes').style.display = 'none';
+            
+            // Busca os detalhes do ponto
+            fetch(`{{ url_for('get_ponto_detalhes', ponto_id=0) }}`.replace('0', pontoId))
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Erro ao buscar detalhes do ponto');
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    // Preenche os detalhes no modal
+                    document.getElementById('ponto-id').textContent = data.original_id;
+                    
+                    const statusBadge = document.getElementById('ponto-status');
+                    statusBadge.textContent = data.status_descricao;
+                    statusBadge.style.backgroundColor = data.status_color;
+                    
+                    document.getElementById('ponto-municipio').textContent = data.municipio;
+                    document.getElementById('ponto-empresa').textContent = data.empresa;
+                    document.getElementById('ponto-coordenadas').textContent = 
+                        `Latitude: ${data.latitude}, Longitude: ${data.longitude}`;
+                    document.getElementById('ponto-ocupantes').textContent = data.ocupantes || 'Não informado';
+                    document.getElementById('ponto-empresas-ocupantes').textContent = data.empresas_ocupantes || 'Nenhuma empresa ocupante';
+                    document.getElementById('ponto-qtd-empresas').textContent = data.qtd_empresas_ocupantes || 0;
+                    document.getElementById('ponto-atividade').textContent = data.atividade || 'Não informado';
+                    
+                    // Esconde o spinner e mostra os detalhes
+                    document.getElementById('loading-spinner').style.display = 'none';
+                    document.getElementById('ponto-detalhes').style.display = 'block';
+                })
+                .catch(error => {
+                    console.error('Erro:', error);
+                    document.getElementById('loading-spinner').style.display = 'none';
+                    document.getElementById('erro-detalhes').style.display = 'block';
+                });
+        }
+        
+        // Expõe a função para o iframe
+        window.mostrarDetalhes = mostrarDetalhes;
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inspeção - MAPA DE ESTRUTURAS</title>
+    <link rel="icon" href="{{ url_for('static', filename='logo.png') }}" type="image/png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+    <link href="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css" rel="stylesheet" />
+    <script src="https://unpkg.com/@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.js"></script>
+    <link href="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1.3.0/dist/maplibre-gl-geocoder.css" rel="stylesheet" />
+    <script src="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1.3.0/dist/maplibre-gl-geocoder.min.js"></script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        :root{
+            --primary:#E66C37;--primary-dark:#d55a27;
+            --sidebar-w:260px;--sidebar-collapsed:56px;
+            --topbar-h:46px;
+            --bg:#f0f2f5;--sidebar-bg:#111827;--sidebar-text:#9ca3af;
+            --sidebar-active:rgba(230,108,55,0.15);--sidebar-active-text:#E66C37;
+            --surface:#fff;--border:#e5e7eb;--text:#1f2937;--text-muted:#6b7280;
+            --green:#059669;--red:#dc2626;
+        }
+        html,body{height:100%;overflow:hidden;font-family:'Inter',sans-serif;background:var(--bg)}
+        .app-layout{display:flex;height:100vh;overflow:hidden}
+
+        /* SIDEBAR */
+        .sidebar{
+            width:var(--sidebar-w);background:var(--sidebar-bg);
+            display:flex;flex-direction:column;flex-shrink:0;
+            border-right:1px solid rgba(255,255,255,0.06);z-index:20;
+            transition:width .25s cubic-bezier(.4,0,.2,1);overflow:hidden;
+        }
+        .sidebar.collapsed{width:var(--sidebar-collapsed)}
+        .sidebar.collapsed .sidebar-brand span,
+        .sidebar.collapsed .sidebar-user .info,
+        .sidebar.collapsed .sidebar-nav .nav-section,
+        .sidebar.collapsed .sidebar-nav .nav-item span,
+        .sidebar.collapsed .sidebar-footer span,
+        .sidebar.collapsed .filter-panel{display:none}
+        .sidebar.collapsed .sidebar-brand{justify-content:center;padding:0}
+        .sidebar.collapsed .sidebar-user{justify-content:center;padding:12px 0}
+        .sidebar.collapsed .sidebar-nav .nav-item{justify-content:center;padding:10px 0}
+        .sidebar.collapsed .sidebar-footer a{justify-content:center}
+
+        .sidebar-brand{
+            height:var(--topbar-h);display:flex;align-items:center;gap:10px;
+            padding:0 16px;border-bottom:1px solid rgba(255,255,255,0.06);flex-shrink:0;
+        }
+        .sidebar-brand img{height:22px;flex-shrink:0}
+        .sidebar-brand span{font-size:12px;font-weight:700;color:#fff;letter-spacing:.04em;white-space:nowrap}
+
+        .sidebar-user{
+            padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.06);
+            display:flex;align-items:center;gap:10px;flex-shrink:0;
+        }
+        .sidebar-user .avatar{
+            width:32px;height:32px;border-radius:8px;flex-shrink:0;
+            background:rgba(230,108,55,0.2);color:var(--primary);
+            display:grid;place-items:center;font-size:14px;font-weight:700;
+        }
+        .sidebar-user .info{overflow:hidden}
+        .sidebar-user .info .name{font-size:12px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .sidebar-user .info .role{font-size:10px;color:var(--sidebar-text)}
+
+        .sidebar-nav{flex:1;overflow-y:auto;padding:10px 8px}
+        .sidebar-nav .nav-section{
+            font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+            color:rgba(156,163,175,0.4);padding:12px 8px 4px;white-space:nowrap;
+        }
+        .sidebar-nav .nav-item{
+            display:flex;align-items:center;gap:10px;padding:8px 12px;
+            border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;
+            color:var(--sidebar-text);transition:all .15s;text-decoration:none;margin-bottom:1px;
+        }
+        .sidebar-nav .nav-item:hover{background:rgba(255,255,255,0.05);color:#fff}
+        .sidebar-nav .nav-item.active{background:var(--sidebar-active);color:var(--sidebar-active-text);font-weight:600}
+        .sidebar-nav .nav-item i{font-size:16px;width:20px;text-align:center;flex-shrink:0}
+
+        .sidebar-footer{
+            padding:10px 16px;border-top:1px solid rgba(255,255,255,0.06);flex-shrink:0;
+            display:flex;align-items:center;justify-content:space-between;
+        }
+        .sidebar-footer a{
+            display:flex;align-items:center;gap:8px;font-size:12px;
+            color:var(--sidebar-text);text-decoration:none;transition:color .15s;
+        }
+        .sidebar-footer a:hover{color:#ff6b6b}
+        .sidebar-toggle{
+            background:none;border:none;color:var(--sidebar-text);cursor:pointer;
+            font-size:16px;padding:4px;border-radius:6px;transition:all .15s;
+        }
+        .sidebar-toggle:hover{background:rgba(255,255,255,0.08);color:#fff}
+
+        /* FILTER PANEL inside sidebar */
+        .filter-panel{
+            padding:10px 12px;border-top:1px solid rgba(255,255,255,0.06);
+        }
+        .filter-panel label{
+            font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+            color:var(--sidebar-text);margin-bottom:4px;display:block;
+        }
+        .filter-panel select, .filter-panel input{
+            width:100%;padding:6px 8px;border:1px solid rgba(255,255,255,0.1);
+            border-radius:6px;background:rgba(255,255,255,0.05);color:#fff;
+            font-size:12px;outline:none;margin-bottom:8px;
+        }
+        .filter-panel select option{background:#1f2937;color:#fff}
+        .filter-panel .btn-filter{
+            width:100%;padding:6px;border:none;border-radius:6px;
+            background:var(--primary);color:#fff;font-size:12px;font-weight:600;
+            cursor:pointer;transition:background .15s;
+        }
+        .filter-panel .btn-filter:hover{background:var(--primary-dark)}
+        .filter-panel .btn-clear{
+            width:100%;padding:5px;border:1px solid rgba(255,255,255,0.15);border-radius:6px;
+            background:transparent;color:var(--sidebar-text);font-size:11px;
+            cursor:pointer;margin-top:4px;transition:all .15s;
+        }
+        .filter-panel .btn-clear:hover{background:rgba(255,255,255,0.05);color:#fff}
+
+        /* MAIN */
+        .main-content{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+
+        /* TOP BAR */
+        .topbar{
+            height:var(--topbar-h);display:flex;align-items:center;justify-content:space-between;
+            padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;
+        }
+        .topbar .page-title{font-size:13px;font-weight:600;color:var(--text)}
+
+        /* STATS BAR */
+        .stats-bar{
+            display:flex;align-items:center;gap:12px;padding:8px 16px;
+            background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;
+        }
+        .stat-chip{
+            display:inline-flex;align-items:center;gap:5px;padding:4px 10px;
+            border-radius:6px;font-size:11px;font-weight:600;
+        }
+        .stat-chip.total{background:rgba(31,41,55,0.08);color:var(--text)}
+        .stat-chip.ok{background:rgba(5,150,105,0.1);color:var(--green)}
+        .stat-chip.revelia{background:rgba(220,38,38,0.1);color:var(--red)}
+        .stat-chip .dot{width:8px;height:8px;border-radius:50%}
+        .stat-chip.ok .dot{background:var(--green)}
+        .stat-chip.revelia .dot{background:var(--red)}
+
+        /* MAP */
+        .map-wrap{flex:1;position:relative;overflow:hidden}
+        #map{width:100%;height:100%}
+
+        /* LEGEND */
+        .legend{
+            position:absolute;bottom:30px;right:10px;background:#fff;
+            border:1px solid #ccc;border-radius:8px;padding:10px 14px;
+            font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,0.15);z-index:2;
+        }
+        .legend-title{font-weight:700;margin-bottom:6px;font-size:12px}
+        .legend .item{display:flex;align-items:center;margin-bottom:4px}
+        .legend .color{width:12px;height:12px;border-radius:50%;margin-right:8px;border:1px solid #999}
+
+        /* TILE SWITCHER */
+        .tile-switcher{
+            position:absolute;top:10px;right:10px;background:#fff;
+            border:1px solid #ccc;border-radius:8px;padding:6px;
+            box-shadow:0 2px 8px rgba(0,0,0,0.15);z-index:2;
+            display:flex;gap:4px;
+        }
+        .tile-btn{
+            padding:4px 8px;border:1px solid var(--border);border-radius:5px;
+            background:#fff;font-size:10px;font-weight:600;cursor:pointer;
+            transition:all .12s;color:var(--text-muted);
+        }
+        .tile-btn:hover{background:#f3f4f6}
+        .tile-btn.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+        /* POPUP */
+        .maplibregl-popup-content{border-radius:8px;padding:12px 14px;font-family:'Inter',sans-serif;max-width:320px}
+        .popup-title{font-size:13px;font-weight:700;margin-bottom:6px}
+        .popup-row{display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;gap:8px}
+        .popup-label{color:var(--text-muted);white-space:nowrap}
+        .popup-value{font-weight:600;color:var(--text);text-align:right;word-break:break-word}
+        .popup-badge{
+            display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;
+        }
+        .popup-badge.ok{background:rgba(5,150,105,0.12);color:var(--green)}
+        .popup-badge.revelia{background:rgba(220,38,38,0.12);color:var(--red)}
+        .popup-section{margin-top:6px;padding-top:6px;border-top:1px solid #eee}
+        .popup-emp{font-size:10px;padding:2px 6px;border-radius:3px;display:inline-block;margin:1px}
+        .popup-emp.aprovada{background:#ecfdf5;color:#065f46}
+        .popup-emp.revelia{background:#fef2f2;color:#991b1b}
+        .popup-emp.encontrada{background:#f0f9ff;color:#1e40af}
+
+        /* DRAW TOOLBAR */
+        .draw-toolbar{
+            position:absolute;bottom:30px;left:10px;z-index:2;
+            display:flex;gap:4px;
+        }
+        .draw-btn{
+            padding:6px 10px;border:1px solid var(--border);border-radius:6px;
+            background:#fff;font-size:11px;font-weight:600;cursor:pointer;
+            transition:all .12s;color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,0.1);
+        }
+        .draw-btn:hover{background:#f3f4f6}
+        .draw-btn.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+        .draw-btn i{margin-right:3px}
+
+        /* LOADING */
+        .loading-overlay{
+            position:absolute;top:0;left:0;right:0;bottom:0;
+            background:rgba(255,255,255,0.85);z-index:10;
+            display:flex;align-items:center;justify-content:center;
+            flex-direction:column;gap:12px;
+        }
+        .loading-overlay .spinner{width:36px;height:36px;border:3px solid #e5e7eb;border-top-color:var(--primary);border-radius:50%;animation:spin .8s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        .loading-overlay .msg{font-size:13px;color:var(--text-muted);font-weight:500}
+
+        /* GEOCODER in topbar */
+        .geocoder-wrap{position:relative;margin-left:auto}
+        .geocoder-wrap .maplibregl-ctrl-geocoder{
+            min-width:220px;width:260px;box-shadow:none!important;border-radius:6px;
+            border:1px solid var(--border);font-size:12px;background:#fff;
+        }
+        .geocoder-wrap .maplibregl-ctrl-geocoder--input{height:28px;padding:0 28px;font-size:12px}
+        .geocoder-wrap .maplibregl-ctrl-geocoder--icon-search{top:5px;left:6px;width:16px;height:16px}
+        .geocoder-wrap .maplibregl-ctrl-geocoder--button{display:none}
+        .geocoder-wrap .maplibregl-ctrl-geocoder .suggestions{font-size:12px;border-radius:0 0 6px 6px}
+
+        /* INFO PANEL (bottom-left) */
+        .info-panel{
+            position:absolute;bottom:30px;left:50%;transform:translateX(-50%);
+            background:#fff;border:1px solid #ccc;border-radius:8px;padding:6px 14px;
+            font-size:11px;font-weight:500;color:var(--text-muted);
+            box-shadow:0 2px 8px rgba(0,0,0,0.1);z-index:2;
+            display:none;
+        }
+    </style>
+</head>
+<body>
+<div class="app-layout">
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo">
+            <span>MAPA ESTRUTURAS</span>
+        </div>
+        <div class="sidebar-user">
+            <div class="avatar">{{ user_name[0] | upper if user_name else 'U' }}</div>
+            <div class="info">
+                <div class="name">{{ user_name }}</div>
+                <div class="role">{{ 'Administrador' if user_role == 'admin' else 'Usuário' }}</div>
+            </div>
+        </div>
+        <nav class="sidebar-nav">
+            <div class="nav-section">Principal</div>
+            <a class="nav-item active">
+                <i class="bi bi-clipboard-check"></i><span>Mapa de Inspeção</span>
+            </a>
+            <a class="nav-item" href="{{ url_for('index') }}">
+                <i class="bi bi-house"></i><span>Início (Portfólio)</span>
+            </a>
+            <a class="nav-item" onclick="abrirModalMunicipio()" style="cursor:pointer">
+                <i class="bi bi-geo-alt"></i><span>Trocar município</span>
+            </a>
+            {% if user_role == 'admin' %}
+            <div class="nav-section">Administração</div>
+            <a class="nav-item" href="{{ url_for('users') }}">
+                <i class="bi bi-people"></i><span>Gerenciar Usuários</span>
+            </a>
+            {% endif %}
+        </nav>
+
+        <!-- FILTER PANEL -->
+        <div class="filter-panel" id="filter-panel">
+            <label>Município</label>
+            <select id="filter-municipio">
+                <option value="">Todos os municípios</option>
+                {% for m in municipios %}
+                <option value="{{ m }}">{{ m }}</option>
+                {% endfor %}
+            </select>
+            <label>Empresa</label>
+            <select id="filter-empresa">
+                <option value="">Todas as empresas</option>
+                {% for e in empresas %}
+                <option value="{{ e }}">{{ e }}</option>
+                {% endfor %}
+            </select>
+            <label>Status</label>
+            <select id="filter-status">
+                <option value="">Todos</option>
+                <option value="ok">OK (sem revelia)</option>
+                <option value="revelia">Possível Revelia</option>
+            </select>
+            <button class="btn-filter" onclick="aplicarFiltros()"><i class="bi bi-funnel"></i> Filtrar</button>
+            <button class="btn-clear" onclick="limparFiltros()"><i class="bi bi-x-circle"></i> Limpar filtros</button>
+            <button class="btn-filter" style="margin-top:8px;background:#059669" onclick="exportarXLSX()" id="btn-export-xlsx">
+                <i class="bi bi-file-earmark-excel"></i> Exportar XLSX
+            </button>
+        </div>
+
+        <div class="sidebar-footer">
+            <a href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-left"></i><span>Sair</span></a>
+            <button class="sidebar-toggle" onclick="toggleSidebar()" title="Minimizar"><i class="bi bi-layout-sidebar-inset"></i></button>
+        </div>
+    </aside>
+
+    <!-- MAIN -->
+    <div class="main-content">
+        <!-- TOP BAR -->
+        <div class="topbar">
+            <span class="page-title">Mapa de Inspeção</span>
+            <div class="geocoder-wrap" id="geocoder-container"></div>
+            <span id="loading-text" style="font-size:11px;color:var(--text-muted);display:none">
+                <span class="spinner-border spinner-border-sm me-1"></span>Carregando...
+            </span>
+        </div>
+
+        <!-- STATS BAR -->
+        <div class="stats-bar" id="stats-bar">
+            <span class="stat-chip total"><i class="bi bi-geo-alt"></i> Total: <strong id="stat-total">0</strong></span>
+            <span class="stat-chip ok"><span class="dot"></span> OK: <strong id="stat-ok">0</strong></span>
+            <span class="stat-chip revelia"><span class="dot"></span> Revelia: <strong id="stat-revelia">0</strong></span>
+            <span class="stat-chip total" style="margin-left:auto;font-size:10px;color:var(--text-muted)" id="stat-visible">Visíveis: 0</span>
+        </div>
+
+        <!-- MAP -->
+        <div class="map-wrap" id="map-wrap">
+            <div id="map"></div>
+
+            <!-- LOADING -->
+            <div class="loading-overlay" id="loading-overlay" style="display:none">
+                <div class="spinner"></div>
+                <div class="msg" id="loading-msg">Carregando dados de inspeção...</div>
+            </div>
+
+            <!-- MODAL MUNICÍPIO -->
+            <div id="municipio-modal" style="position:absolute;inset:0;background:rgba(15,17,23,0.65);z-index:50;display:flex;align-items:center;justify-content:center">
+                <div style="background:#fff;border-radius:12px;padding:24px 28px;min-width:340px;max-width:90%;box-shadow:0 20px 50px rgba(0,0,0,0.35)">
+                    <h5 style="margin:0 0 6px;font-size:16px;font-weight:700;color:#1f2937"><i class="bi bi-geo-alt-fill" style="color:#E66C37"></i> Selecione o município</h5>
+                    <p style="font-size:12px;color:#6b7280;margin:0 0 14px">Os pontos de inspeção serão carregados apenas para o município escolhido.</p>
+                    <select id="select-municipio-modal" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;margin-bottom:14px">
+                        <option value="">-- Todos os municípios --</option>
+                        {% for m in municipios %}
+                        <option value="{{ m }}">{{ m }}</option>
+                        {% endfor %}
+                    </select>
+                    <div style="display:flex;gap:8px;justify-content:flex-end">
+                        <button onclick="confirmarMunicipio()" style="padding:8px 16px;border:none;border-radius:6px;background:#E66C37;color:#fff;font-size:13px;font-weight:600;cursor:pointer">
+                            <i class="bi bi-check-lg"></i> Carregar
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TILE SWITCHER -->
+            <div class="tile-switcher" id="tile-switcher">
+                <button class="tile-btn" data-style="white" onclick="setTile('white')">Branco</button>
+                <button class="tile-btn" data-style="dark" onclick="setTile('dark')">Dark</button>
+                <button class="tile-btn active" data-style="osm" onclick="setTile('osm')">OSM</button>
+                <button class="tile-btn" data-style="satellite" onclick="setTile('satellite')">Satélite</button>
+            </div>
+
+            <!-- LEGEND -->
+            <div class="legend">
+                <div class="legend-title">Legenda</div>
+                <div class="item"><div class="color" style="background:#059669"></div> OK (sem revelia)</div>
+                <div class="item"><div class="color" style="background:#dc2626"></div> Possível Revelia</div>
+                <div class="item"><div class="color" style="background:#9ca3af"></div> Sem dados GISD</div>
+            </div>
+
+            <!-- DRAW TOOLBAR -->
+            <div class="draw-toolbar">
+                <button class="draw-btn" id="btn-draw" onclick="toggleDraw()"><i class="bi bi-pentagon"></i> Polígono</button>
+                <button class="draw-btn" id="btn-draw-delete" onclick="deleteDraw()" style="display:none"><i class="bi bi-trash"></i> Limpar</button>
+            </div>
+
+            <!-- INFO PANEL -->
+            <div class="info-panel" id="info-panel"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============ CONFIG ============
+function corrigirMojibakeTexto(s) {
+    if (s === null || s === undefined) return '';
+    let out = String(s);
+    const suspeito = () => /[ÃÂâ�€™œŸ]/.test(out);
+    for (let i = 0; i < 4 && suspeito(); i++) {
+        let mudou = false;
+        for (const enc of ['windows-1252', 'iso-8859-1']) {
+            try {
+                const bytes = Uint8Array.from([...out].map(ch => ch.charCodeAt(0) & 0xff));
+                const dec = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+                if (dec !== out) {
+                    out = dec;
+                    mudou = true;
+                    break;
+                }
+            } catch (e) {}
+        }
+        if (!mudou) break;
+    }
+    return out;
+}
+
+function normalizarOpcoesFiltro() {
+    ['filter-municipio', 'select-municipio-modal', 'filter-empresa'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        Array.from(el.options).forEach(opt => {
+            const texto = corrigirMojibakeTexto(opt.textContent || '');
+            const valor = corrigirMojibakeTexto(opt.value || '');
+            opt.textContent = texto;
+            opt.value = valor;
+        });
+    });
+}
+
+const TILE_STYLES = {
+    white: { name:'Carto Light', url:'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json', type:'vector' },
+    dark:  { name:'Carto Dark',  url:'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json', type:'vector' },
+    osm:   { name:'OpenStreetMap', url:null, type:'raster',
+             tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], attribution:'© OpenStreetMap' },
+    satellite: { name:'Satellite', url:null, type:'raster',
+                 tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+                 attribution:'© Esri' }
+};
+let currentTile = 'osm';
+let allFeatures = [];
+let filteredFeatures = [];
+let map, draw;
+
+let municipioAtual = '';
+normalizarOpcoesFiltro();
+
+// ============ MAP INIT ============
+function createStyle(key) {
+    const t = TILE_STYLES[key];
+    if (t.type === 'vector') return t.url;
+    return {
+        version: 8, sources: {
+            'raster-tiles': { type:'raster', tiles: t.tiles, tileSize:256, attribution: t.attribution }
+        },
+        layers: [{ id:'raster-layer', type:'raster', source:'raster-tiles' }]
+    };
+}
+
+map = new maplibregl.Map({
+    container: 'map',
+    style: createStyle('osm'),
+    center: [-48.5, -23.0],
+    zoom: 7,
+    maxZoom: 19
+});
+
+map.addControl(new maplibregl.NavigationControl(), 'top-left');
+
+// Geocoder
+const geocoder = new MaplibreGeocoder(
+    { forwardGeocode: async (config) => {
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(config.query)}&countrycodes=br&limit=5`);
+        const data = await r.json();
+        return { features: data.map(d => ({
+            type:'Feature', geometry:{type:'Point',coordinates:[parseFloat(d.lon),parseFloat(d.lat)]},
+            place_name: d.display_name, text: d.display_name,
+            center:[parseFloat(d.lon),parseFloat(d.lat)]
+        }))};
+    }},
+    { maplibregl, placeholder:'Buscar endereço...', marker:false }
+);
+document.getElementById('geocoder-container').appendChild(geocoder.onAdd(map));
+
+// Draw
+draw = new MapboxDraw({
+    displayControlsDefault: false,
+    controls: {},
+    defaultMode: 'simple_select'
+});
+map.addControl(draw, 'top-left');
+// Hide default draw controls
+document.querySelectorAll('.mapbox-gl-draw_ctrl-draw-btn').forEach(b => b.style.display='none');
+
+// ============ TILE SWITCHER ============
+function setTile(key) {
+    currentTile = key;
+    document.querySelectorAll('.tile-btn').forEach(b => b.classList.toggle('active', b.dataset.style === key));
+
+    const hadSource = map.getSource('inspection-src');
+    map.setStyle(createStyle(key));
+
+    map.once('style.load', () => {
+        addInspectionLayer();
+        renderPoints(filteredFeatures);
+    });
+}
+
+// ============ DATA LOADING ============
+map.on('load', () => {
+    addInspectionLayer();
+    // Aguarda seleção de município (modal)
+});
+
+function abrirModalMunicipio() {
+    document.getElementById('municipio-modal').style.display = 'flex';
+}
+
+function confirmarMunicipio() {
+    const sel = document.getElementById('select-municipio-modal').value;
+    municipioAtual = sel;
+    document.getElementById('filter-municipio').value = sel;
+    document.getElementById('municipio-modal').style.display = 'none';
+    carregarDados();
+}
+
+async function carregarDados() {
+    document.getElementById('loading-overlay').style.display = 'flex';
+    document.getElementById('loading-msg').textContent = municipioAtual
+        ? `Carregando pontos de ${municipioAtual}...`
+        : 'Carregando todos os pontos...';
+    document.getElementById('loading-text').style.display = 'inline';
+    try {
+        const mun = document.getElementById('filter-municipio').value;
+        const emp = document.getElementById('filter-empresa').value;
+        const status = document.getElementById('filter-status').value;
+        const params = new URLSearchParams();
+        if (mun) params.append('municipio', mun);
+        if (emp) params.append('empresa', emp);
+        if (status) params.append('status', status);
+
+        const resp = await fetch('/api/inspecao/geojson?' + params.toString());
+        const geojson = await resp.json();
+        allFeatures = geojson.features || [];
+        filteredFeatures = allFeatures;
+
+        // Stats calculadas sobre o conjunto carregado
+        const total = allFeatures.length;
+        const ok = allFeatures.filter(f => f.properties.status === 'ok').length;
+        const rev = allFeatures.filter(f => f.properties.status === 'revelia').length;
+        document.getElementById('stat-total').textContent = total.toLocaleString('pt-BR');
+        document.getElementById('stat-ok').textContent = ok.toLocaleString('pt-BR');
+        document.getElementById('stat-revelia').textContent = rev.toLocaleString('pt-BR');
+
+        renderPoints(filteredFeatures);
+
+        // Ajusta o enquadramento aos pontos carregados
+        if (allFeatures.length > 0) {
+            const bounds = new maplibregl.LngLatBounds();
+            allFeatures.forEach(f => bounds.extend(f.geometry.coordinates));
+            try { map.fitBounds(bounds, { padding: 60, maxZoom: 14, duration: 600 }); } catch(e){}
+        }
+    } catch(e) {
+        console.error('Erro ao carregar dados:', e);
+        alert('Erro ao carregar dados de inspeção.');
+    } finally {
+        document.getElementById('loading-overlay').style.display = 'none';
+        document.getElementById('loading-text').style.display = 'none';
+    }
+}
+
+function addInspectionLayer() {
+    if (map.getLayer('inspection-ok')) map.removeLayer('inspection-ok');
+    if (map.getLayer('inspection-revelia')) map.removeLayer('inspection-revelia');
+    if (map.getSource('inspection-src')) map.removeSource('inspection-src');
+
+    map.addSource('inspection-src', {
+        type: 'geojson',
+        data: { type:'FeatureCollection', features:[] }
+    });
+
+    // OK points (individual, sem cluster)
+    map.addLayer({
+        id: 'inspection-ok',
+        type: 'circle',
+        source: 'inspection-src',
+        filter: ['==', ['get', 'status'], 'ok'],
+        paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2, 10, 3.5, 14, 5, 17, 7],
+            'circle-color': '#059669',
+            'circle-stroke-width': 0.8,
+            'circle-stroke-color': '#ffffff',
+            'circle-opacity': 0.9
+        }
+    });
+
+    // Revelia points (individual, sem cluster)
+    map.addLayer({
+        id: 'inspection-revelia',
+        type: 'circle',
+        source: 'inspection-src',
+        filter: ['==', ['get', 'status'], 'revelia'],
+        paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2, 10, 4, 14, 6, 17, 8],
+            'circle-color': '#dc2626',
+            'circle-stroke-width': 0.8,
+            'circle-stroke-color': '#ffffff',
+            'circle-opacity': 0.9
+        }
+    });
+
+    map.on('click', 'inspection-ok', showPopup);
+    map.on('click', 'inspection-revelia', showPopup);
+    map.on('mouseenter', 'inspection-ok', () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', 'inspection-ok', () => map.getCanvas().style.cursor = '');
+    map.on('mouseenter', 'inspection-revelia', () => map.getCanvas().style.cursor = 'pointer');
+    map.on('mouseleave', 'inspection-revelia', () => map.getCanvas().style.cursor = '');
+}
+
+function renderPoints(features) {
+    const src = map.getSource('inspection-src');
+    if (src) {
+        src.setData({ type:'FeatureCollection', features: features });
+    }
+    const ok = features.filter(f => f.properties.status === 'ok').length;
+    const rev = features.filter(f => f.properties.status === 'revelia').length;
+    document.getElementById('stat-visible').textContent = `Visíveis: ${features.length.toLocaleString('pt-BR')} (${ok.toLocaleString('pt-BR')} OK / ${rev.toLocaleString('pt-BR')} revelia)`;
+}
+
+// ============ POPUP ============
+function showPopup(e) {
+    const props = e.features[0].properties;
+    const coords = e.features[0].geometry.coordinates.slice();
+    const isRevelia = props.status === 'revelia';
+
+    const empEnc = (props.empresas_encontradas || '').split(',').map(s=>s.trim()).filter(Boolean);
+    const empAprov = (props.empresas_aprovadas || '').split(',').map(s=>s.trim()).filter(Boolean);
+    const empRev = (props.empresas_revelia || '').split(',').map(s=>s.trim()).filter(Boolean);
+
+    let html = `<div class="popup-title">Ponto #${props.id}</div>`;
+    html += `<div class="popup-row"><span class="popup-label">Status</span><span class="popup-badge ${isRevelia?'revelia':'ok'}">${isRevelia?'POSSÍVEL REVELIA':'OK'}</span></div>`;
+    html += `<div class="popup-row"><span class="popup-label">Município</span><span class="popup-value">${props.municipio||'-'}</span></div>`;
+    html += `<div class="popup-row"><span class="popup-label">Encontradas</span><span class="popup-value">${props.qtd_encontradas||0}</span></div>`;
+    html += `<div class="popup-row"><span class="popup-label">Aprovadas</span><span class="popup-value">${props.qtd_aprovadas||0}</span></div>`;
+    if (isRevelia) {
+        html += `<div class="popup-row"><span class="popup-label">Revelia</span><span class="popup-value" style="color:var(--red)">${props.qtd_revelia||0}</span></div>`;
+    }
+
+    if (empEnc.length > 0) {
+        html += `<div class="popup-section"><span class="popup-label">Empresas encontradas:</span><div style="margin-top:3px">`;
+        empEnc.forEach(e => {
+            const cls = empRev.includes(e) ? 'revelia' : (empAprov.includes(e) ? 'aprovada' : 'encontrada');
+            html += `<span class="popup-emp ${cls}">${e}</span>`;
+        });
+        html += `</div></div>`;
+    }
+
+    if (empRev.length > 0) {
+        html += `<div class="popup-section"><span class="popup-label" style="color:var(--red)">Empresas em revelia:</span><div style="margin-top:3px">`;
+        empRev.forEach(e => html += `<span class="popup-emp revelia">${e}</span>`);
+        html += `</div></div>`;
+    }
+
+    new maplibregl.Popup({ maxWidth:'340px' })
+        .setLngLat(coords)
+        .setHTML(html)
+        .addTo(map);
+}
+
+// ============ FILTERS ============
+function aplicarFiltros() {
+    // Reaplica filtros via servidor (recarrega apenas o subset relevante)
+    municipioAtual = document.getElementById('filter-municipio').value;
+    carregarDados();
+}
+
+function limparFiltros() {
+    document.getElementById('filter-empresa').value = '';
+    document.getElementById('filter-status').value = '';
+    // Mantém município selecionado; para trocar, usar 'Trocar município'
+    carregarDados();
+}
+
+// ============ EXPORT XLSX ============
+async function exportarXLSX() {
+    const btn = document.getElementById('btn-export-xlsx');
+    const origHTML = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Gerando...';
+    try {
+        const payload = {
+            municipio: document.getElementById('filter-municipio').value,
+            empresa: document.getElementById('filter-empresa').value,
+            status: document.getElementById('filter-status').value,
+        };
+        // Se houver polígono desenhado, exporta apenas os pontos dentro
+        const drawn = draw.getAll();
+        if (drawn && drawn.features && drawn.features.length > 0) {
+            const coords = drawn.features[0].geometry.coordinates[0];
+            const ids = filteredFeatures
+                .filter(f => pointInPolygon(f.geometry.coordinates, coords))
+                .map(f => f.properties.id);
+            if (ids.length === 0) {
+                alert('Nenhum ponto dentro do polígono.');
+                return;
+            }
+            payload.ids = ids;
+        }
+        const resp = await fetch('/api/inspecao/export_xlsx', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (!resp.ok) throw new Error('Falha na exportação');
+        const blob = await resp.blob();
+        const cd = resp.headers.get('Content-Disposition') || '';
+        const m = cd.match(/filename="?([^";]+)"?/);
+        const fname = m ? m[1] : 'inspecao.xlsx';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = fname;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    } catch(e) {
+        console.error(e);
+        alert('Erro ao exportar XLSX.');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHTML;
+    }
+}
+
+// ============ DRAW (POLYGON) ============
+let drawActive = false;
+
+function toggleDraw() {
+    drawActive = !drawActive;
+    const btn = document.getElementById('btn-draw');
+    const delBtn = document.getElementById('btn-draw-delete');
+    btn.classList.toggle('active', drawActive);
+
+    if (drawActive) {
+        draw.changeMode('draw_polygon');
+        delBtn.style.display = 'inline-flex';
+    } else {
+        draw.changeMode('simple_select');
+    }
+}
+
+function deleteDraw() {
+    draw.deleteAll();
+    document.getElementById('btn-draw-delete').style.display = 'none';
+    drawActive = false;
+    document.getElementById('btn-draw').classList.remove('active');
+    document.getElementById('info-panel').style.display = 'none';
+}
+
+map.on('draw.create', (e) => {
+    drawActive = false;
+    document.getElementById('btn-draw').classList.remove('active');
+
+    // Count points inside polygon
+    const polygon = e.features[0];
+    if (polygon && polygon.geometry && polygon.geometry.coordinates) {
+        const coords = polygon.geometry.coordinates[0];
+        let inside = 0, insideOk = 0, insideRev = 0;
+        filteredFeatures.forEach(f => {
+            const [lng, lat] = f.geometry.coordinates;
+            if (pointInPolygon([lng, lat], coords)) {
+                inside++;
+                if (f.properties.status === 'ok') insideOk++;
+                else insideRev++;
+            }
+        });
+        const panel = document.getElementById('info-panel');
+        panel.innerHTML = `<i class="bi bi-pentagon"></i> Polígono: <strong>${inside.toLocaleString('pt-BR')}</strong> pontos (${insideOk} OK, ${insideRev} revelia)`;
+        panel.style.display = 'block';
+    }
+});
+
+// Point-in-polygon (ray casting)
+function pointInPolygon(point, polygon) {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const xi = polygon[i][0], yi = polygon[i][1];
+        const xj = polygon[j][0], yj = polygon[j][1];
+        const intersect = ((yi > point[1]) !== (yj > point[1])) &&
+            (point[0] < (xj - xi) * (point[1] - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+    }
+    return inside;
+}
+
+// ============ SIDEBAR ============
+function toggleSidebar() {
+    document.getElementById('sidebar').classList.toggle('collapsed');
+    setTimeout(() => map.resize(), 300);
+}
+
+// ============ KEYBOARD SHORTCUTS ============
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        if (drawActive) {
+            draw.changeMode('simple_select');
+            drawActive = false;
+            document.getElementById('btn-draw').classList.remove('active');
+        }
+    }
+});
+</script>
+</body>
+</html>

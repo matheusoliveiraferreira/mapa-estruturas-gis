@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Administração - MAPA DE ESTRUTURAS</title>
+    <link rel="icon" href="{{ url_for('static', filename='logo.png') }}" type="image/png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .navbar {
+            background-color: #E66C37;
+        }
+        .navbar-brand {
+            color: white;
+            font-weight: bold;
+        }
+        .navbar-text {
+            color: white;
+        }
+        .card {
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            border-top: 3px solid #E66C37;
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+        }
+        .card-header {
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+            font-weight: bold;
+        }
+        .table th {
+            background-color: #f8f9fa;
+        }
+        .nav-tabs .nav-link.active {
+            border-top: 3px solid #E66C37;
+            border-top-left-radius: 0;
+            border-top-right-radius: 0;
+            font-weight: bold;
+        }
+        .activity-item {
+            padding: 10px;
+            border-bottom: 1px solid #e9ecef;
+        }
+        .activity-item:last-child {
+            border-bottom: none;
+        }
+        .activity-item:hover {
+            background-color: #f8f9fa;
+        }
+        .badge-login {
+            background-color: #28a745;
+        }
+        .badge-logout {
+            background-color: #6c757d;
+        }
+        .badge-map_view {
+            background-color: #007bff;
+        }
+        .badge-export {
+            background-color: #17a2b8;
+        }
+        .badge-login_failed {
+            background-color: #dc3545;
+        }
+        .badge-dashboard_access {
+            background-color: #fd7e14;
+        }
+        .stat-card {
+            text-align: center;
+            padding: 15px;
+        }
+        .stat-card .number {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #E66C37;
+        }
+        .stat-card .label {
+            font-size: 1rem;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="{{ url_for('dashboard') }}">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo" height="30" class="d-inline-block align-text-top me-2">
+                MAPA DE ESTRUTURAS
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('dashboard') }}">Dashboard</a>
+                    </li>
+                    {% if session.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link active" href="{{ url_for('admin_dashboard') }}">
+                            <i class="bi bi-speedometer2 me-1"></i> Painel de Atividades
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('users') }}">
+                            <i class="bi bi-people-fill me-1"></i> Gerenciar Usuários
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+                <div class="d-flex align-items-center">
+                    <span class="navbar-text me-3">
+                        Olá, {{ user_name }}!
+                    </span>
+                    <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">Sair</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Conteúdo Principal -->
+    <div class="container mt-4">
+        <h2 class="mb-4"><i class="bi bi-speedometer2"></i> Painel de Administração</h2>
+        
+        <!-- Cards de Estatísticas Rápidas -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card stat-card">
+                    <div class="number">{{ page_stats[0].count if page_stats|length > 0 else 0 }}</div>
+                    <div class="label">Total de Acessos</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card">
+                    <div class="number">{{ maps|length }}</div>
+                    <div class="label">Mapas Gerados</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card">
+                    <div class="number">{{ user_stats|length }}</div>
+                    <div class="label">Usuários Ativos</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card">
+                    <div class="number">{{ total_activities }}</div>
+                    <div class="label">Total de Atividades</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Abas para diferentes seções -->
+        <ul class="nav nav-tabs mb-3" id="adminTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="activities-tab" data-bs-toggle="tab" data-bs-target="#activities" type="button" role="tab" aria-controls="activities" aria-selected="true">
+                    <i class="bi bi-activity"></i> Atividades Recentes
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="stats-tab" data-bs-toggle="tab" data-bs-target="#stats" type="button" role="tab" aria-controls="stats" aria-selected="false">
+                    <i class="bi bi-bar-chart"></i> Estatísticas
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="maps-tab" data-bs-toggle="tab" data-bs-target="#maps" type="button" role="tab" aria-controls="maps" aria-selected="false">
+                    <i class="bi bi-map"></i> Mapas Gerados
+                </button>
+            </li>
+        </ul>
+        
+        <!-- Conteúdo das Abas -->
+        <div class="tab-content" id="adminTabsContent">
+            <!-- Aba de Atividades Recentes -->
+            <div class="tab-pane fade show active" id="activities" role="tabpanel" aria-labelledby="activities-tab">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="bi bi-activity"></i> Atividades dos Usuários
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush">
+                            {% for activity in activities %}
+                            <div class="activity-item">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="badge rounded-pill bg-{{ activity.activity_type }}">{{ activity.activity_type }}</span>
+                                        <strong>{{ activity.name }}</strong>
+                                        <span class="text-muted">({{ activity.username }})</span>
+                                        - {{ activity.description }}
+                                    </div>
+                                    <small class="text-muted">{{ activity.timestamp }}</small>
+                                </div>
+                                {% if activity.details %}
+                                <div class="mt-1">
+                                    <small class="text-muted">{{ activity.details }}</small>
+                                </div>
+                                {% endif %}
+                                {% if activity.ip_address %}
+                                <div class="mt-1">
+                                    <small class="text-muted">IP: {{ activity.ip_address }}</small>
+                                </div>
+                                {% endif %}
+                            </div>
+                            {% else %}
+                            <div class="activity-item">
+                                <p class="text-center text-muted">Nenhuma atividade registrada.</p>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Aba de Estatísticas -->
+            <div class="tab-pane fade" id="stats" role="tabpanel" aria-labelledby="stats-tab">
+                <div class="row">
+                    <!-- Gráfico de Acessos por Dia -->
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <i class="bi bi-calendar"></i> Acessos por Dia
+                            </div>
+                            <div class="card-body">
+                                <canvas id="dailyAccessChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Gráfico de Acessos por Página -->
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <i class="bi bi-file-earmark"></i> Acessos por Página
+                            </div>
+                            <div class="card-body">
+                                <canvas id="pageAccessChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="row mt-4">
+                    <!-- Tabela de Estatísticas por Usuário -->
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <i class="bi bi-people"></i> Estatísticas por Usuário
+                            </div>
+                            <div class="card-body p-0">
+                                <table class="table table-hover mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Usuário</th>
+                                            <th>Nome</th>
+                                            <th class="text-end">Acessos</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for stat in user_stats %}
+                                        <tr>
+                                            <td>{{ stat.username or 'N/A' }}</td>
+                                            <td>{{ stat.name or 'Usuário Desconhecido' }}</td>
+                                            <td class="text-end">{{ stat.count }}</td>
+                                        </tr>
+                                        {% else %}
+                                        <tr>
+                                            <td colspan="3" class="text-center">Nenhuma estatística disponível.</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tabela de Estatísticas por Página -->
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <i class="bi bi-file-earmark"></i> Estatísticas por Página
+                            </div>
+                            <div class="card-body p-0">
+                                <table class="table table-hover mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Página</th>
+                                            <th class="text-end">Acessos</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for stat in page_stats %}
+                                        <tr>
+                                            <td>{{ stat.page }}</td>
+                                            <td class="text-end">{{ stat.count }}</td>
+                                        </tr>
+                                        {% else %}
+                                        <tr>
+                                            <td colspan="2" class="text-center">Nenhuma estatística disponível.</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Aba de Mapas Gerados -->
+            <div class="tab-pane fade" id="maps" role="tabpanel" aria-labelledby="maps-tab">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="bi bi-map"></i> Mapas Disponíveis para Download
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Usuário</th>
+                                    <th>Atividade</th>
+                                    <th>Município</th>
+                                    <th>Empresa</th>
+                                    <th class="text-end">Pontos</th>
+                                    <th class="text-end">Selecionados</th>
+                                    <th>Data/Hora</th>
+                                    <th>Download</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for map in maps %}
+                                <tr>
+                                    <td>{{ map.id }}</td>
+                                    <td>{{ map.name or 'Usuário Desconhecido' }} ({{ map.username or 'N/A' }})</td>
+                                    <td>{{ map.atividade or '-' }}</td>
+                                    <td>{{ map.municipio or 'Todos' }}</td>
+                                    <td>{{ map.empresa or 'Todas' }}</td>
+                                    <td class="text-end">{{ map.num_points }}</td>
+                                    <td class="text-end">{{ map.selected_points }}</td>
+                                    <td>{{ map.timestamp }}</td>
+                                    <td class="text-center">
+                                        {% if map.filename %}
+                                            <a href="{{ url_for('static', filename='exports/' + map.filename) }}" 
+                                               class="btn btn-sm btn-primary" 
+                                               target="_blank" 
+                                               title="Visualizar mapa">
+                                                <i class="bi bi-eye"></i>
+                                            </a>
+                                            <a href="{{ url_for('static', filename='exports/' + map.filename) }}" 
+                                               class="btn btn-sm btn-success ms-1" 
+                                               download="{{ map.filename }}" 
+                                               title="Baixar mapa">
+                                                <i class="bi bi-download"></i>
+                                            </a>
+                                        {% else %}
+                                            <span class="text-muted">N/A</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                            <td colspan="9" class="text-center">Nenhum mapa disponível para download.</td>
+                                        </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Dados passados do Flask para o JavaScript usando JSON.stringify
+        var dailyStats = JSON.parse('{{ daily_stats|tojson|safe }}');
+        var pageStats = JSON.parse('{{ page_stats|tojson|safe }}');
+        var userStats = JSON.parse('{{ user_stats|tojson|safe }}');
+        var mapStats = JSON.parse('{{ maps|tojson|safe }}');
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            // Extrai os dados dos objetos para uso nos gráficos
+            const dailyLabels = dailyStats.map(item => item.date);
+            const dailyData = dailyStats.map(item => item.count);
+            
+            const pageLabels = pageStats.map(item => item.page);
+            const pageData = pageStats.map(item => item.count);
+            
+            // Configuração do gráfico de acessos por dia
+            const dailyCtx = document.getElementById('dailyAccessChart').getContext('2d');
+            new Chart(dailyCtx, {
+                type: 'line',
+                data: {
+                    labels: dailyLabels,
+                    datasets: [{
+                        label: 'Acessos',
+                        data: dailyData,
+                        backgroundColor: 'rgba(230, 108, 55, 0.2)',
+                        borderColor: 'rgba(230, 108, 55, 1)',
+                        borderWidth: 2,
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // Configuração do gráfico de acessos por página
+            const pageCtx = document.getElementById('pageAccessChart').getContext('2d');
+            new Chart(pageCtx, {
+                type: 'bar',
+                data: {
+                    labels: pageLabels,
+                    datasets: [{
+                        label: 'Acessos',
+                        data: pageData,
+                        backgroundColor: 'rgba(230, 108, 55, 0.7)',
+                        borderColor: 'rgba(230, 108, 55, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
+

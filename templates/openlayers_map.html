@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Mapa OpenLayers</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v9.1.0/ol.css">
+    <script src="https://cdn.jsdelivr.net/npm/ol@v9.1.0/dist/ol.js"></script>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        .panel {
+            position: absolute;
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid #d0d0d0;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+            padding: 10px 12px;
+            color: #1f2933;
+        }
+        #controls {
+            top: 10px;
+            left: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            min-width: 260px;
+        }
+        #controls h3 {
+            margin: 0 0 4px 0;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        #controls .actions {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        #controls button {
+            cursor: pointer;
+            border: 1px solid #cfd8dc;
+            border-radius: 6px;
+            background: #f5f7fa;
+            color: #1f2933;
+            padding: 6px 10px;
+            font-size: 12px;
+            transition: all 0.15s ease;
+        }
+        #controls button.active {
+            background: #2563eb;
+            color: #fff;
+            border-color: #1d4ed8;
+        }
+        #controls button:hover {
+            background: #e2e8f0;
+        }
+        #controls .search {
+            display: flex;
+            gap: 6px;
+        }
+        #controls input[type="text"] {
+            flex: 1;
+            border: 1px solid #cfd8dc;
+            border-radius: 6px;
+            padding: 6px 8px;
+            font-size: 12px;
+        }
+        #legend {
+            bottom: 20px;
+            right: 10px;
+            min-width: 180px;
+        }
+        #legend .legend-title {
+            font-weight: 600;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+        #legend .item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+            font-size: 12px;
+        }
+        #legend .swatch {
+            width: 14px;
+            height: 14px;
+            border-radius: 4px;
+            border: 1px solid #999;
+        }
+        .ol-popup {
+            position: absolute;
+            background-color: white;
+            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            min-width: 220px;
+        }
+        .ol-popup:after, .ol-popup:before {
+            top: 100%;
+            border: solid transparent;
+            content: " ";
+            height: 0;
+            width: 0;
+            position: absolute;
+            pointer-events: none;
+        }
+        .ol-popup:after {
+            border-top-color: white;
+            border-width: 10px;
+            left: 48%;
+            margin-left: -10px;
+        }
+        .ol-popup:before {
+            border-top-color: #ccc;
+            border-width: 11px;
+            left: 48%;
+            margin-left: -11px;
+        }
+        .ol-popup-closer {
+            text-decoration: none;
+            position: absolute;
+            top: 6px;
+            right: 8px;
+            font-weight: bold;
+            color: #6b7280;
+        }
+        .ol-popup-closer:hover {
+            color: #111827;
+        }
+        #popup-content h4 {
+            margin: 0 0 6px 0;
+            font-size: 14px;
+        }
+        #popup-content div {
+            margin-bottom: 4px;
+            font-size: 12px;
+        }
+        #popup-content button {
+            margin-top: 6px;
+            background: #2563eb;
+            color: #fff;
+            border: none;
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        #popup-content button:hover {
+            background: #1d4ed8;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <div id="controls" class="panel">
+        <div>
+            <h3>Ferramentas</h3>
+            <div class="actions">
+                <button id="btn-select" class="active">Selecionar pontos</button>
+                <button id="btn-draw">Desenhar poligono</button>
+                <button id="btn-clear-draw">Limpar poligonos</button>
+            </div>
+        </div>
+        <div>
+            <h3>Localizar endereco</h3>
+            <div class="search">
+                <input type="text" id="search-input" placeholder="Buscar endereco...">
+                <button id="search-btn">Buscar</button>
+            </div>
+        </div>
+        <div style="font-size:11px;color:#6b7280;">
+            Filtro ativo: municipio {{ municipio or '-' }}{% if empresa %}, empresa {{ empresa }}{% endif %}.
+        </div>
+    </div>
+
+    <div id="legend" class="panel">
+        <div class="legend-title">Situacao dos postes</div>
+        <div class="item"><div class="swatch" style="background:#006400;"></div>Disponivel</div>
+        <div class="item"><div class="swatch" style="background:#DAA520;"></div>Possivel disponivel</div>
+        <div class="item"><div class="swatch" style="background:#8B0000;"></div>Indisponivel</div>
+        <div class="item"><div class="swatch" style="background:#800080;"></div>Particular</div>
+    </div>
+
+    <div id="popup" class="ol-popup" style="display:none;">
+        <a href="#" id="popup-closer" class="ol-popup-closer">x</a>
+        <div id="popup-content"></div>
+    </div>
+
+    <script>
+        const municipioNome = "{{ municipio }}";
+        const municipioSlug = "{{ municipio_slug }}";
+        const empresaFiltro = "{{ empresa }}";
+        const geojsonBaseUrl = "{{ url_for('serve_geojson', municipio_slug='__MUNICIPIO__') }}".replace("__MUNICIPIO__", municipioSlug);
+        const initialBounds = {{ initial_bounds|tojson }};
+        const initialPoint = {{ initial_point|tojson }};
+        const POINTS_MIN_ZOOM = 11;
+
+        const STATUS_COLORS = {
+            disponivel: "#006400",
+            possivel_disponivel: "#DAA520",
+            indisponivel: "#8B0000",
+            particular: "#800080"
+        };
+
+        const STATUS_LABEL = {
+            disponivel: "DISPONIVEL",
+            possivel_disponivel: "POSSIVEL DISPONIVEL",
+            indisponivel: "INDISPONIVEL",
+            particular: "PARTICULAR"
+        };
+
+        function resolverStatus(props) {
+            const statusKey = (props.status || "").toLowerCase();
+            const ocup = Number(props.qtd_empresas_ocupantes ?? props.qtd_empresas ?? 0);
+            if (statusKey === "particular") return "particular";
+            if (ocup <= 4) return "disponivel";
+            if (ocup === 5) return "possivel_disponivel";
+            return "indisponivel";
+        }
+
+        const popupElement = document.getElementById("popup");
+        const popupContent = document.getElementById("popup-content");
+        const popupCloser = document.getElementById("popup-closer");
+
+        const selectedFeatureUids = new Set();
+        const getUid = ol.util.getUid;
+
+        const popupOverlay = new ol.Overlay({
+            element: popupElement,
+            autoPan: true,
+            autoPanAnimation: { duration: 250 },
+            positioning: "bottom-center",
+            offset: [0, -12]
+        });
+
+        popupCloser.onclick = function() {
+            popupOverlay.setPosition(undefined);
+            popupElement.style.display = "none";
+            return false;
+        };
+
+        const geojsonFormat = new ol.format.GeoJSON({
+            dataProjection: "EPSG:4326",
+            featureProjection: "EPSG:3857"
+        });
+
+        function obterLatLngDoFeature(feature) {
+            const geometry = feature.getGeometry();
+            if (!geometry) {
+                return { lat: null, lng: null };
+            }
+            const coord3857 = geometry.getCoordinates();
+            if (!coord3857 || coord3857.length !== 2) {
+                return { lat: null, lng: null };
+            }
+            const [lng, lat] = ol.proj.transform(coord3857, "EPSG:3857", "EPSG:4326");
+            return { lat, lng };
+        }
+
+        function notificarSelecaoAtualizada() {
+            const selectedPoints = [];
+            pontosSource.getFeatures().forEach((feature) => {
+                const uid = getUid(feature);
+                if (!selectedFeatureUids.has(uid)) {
+                    return;
+                }
+                const props = feature.getProperties() || {};
+                const coords = obterLatLngDoFeature(feature);
+                selectedPoints.push({
+                    id: props.id || props.original_id || uid,
+                    lat: coords.lat ?? props.latitude ?? null,
+                    lng: coords.lng ?? props.longitude ?? null
+                });
+            });
+
+            if (window.parent) {
+                window.parent.postMessage({ action: "selection:update", selectedPoints }, "*");
+            }
+        }
+
+        const geojsonUrl = empresaFiltro
+            ? `${geojsonBaseUrl}?empresa=${encodeURIComponent(empresaFiltro)}`
+            : geojsonBaseUrl;
+
+        const pontosSource = new ol.source.Vector({
+            url: geojsonUrl,
+            format: geojsonFormat
+        });
+
+        const geocodeSource = new ol.source.Vector();
+        const drawnSource = new ol.source.Vector();
+
+        const pontosLayer = new ol.layer.Vector({
+            source: pontosSource,
+            style: (feature) => {
+                const props = feature.getProperties() || {};
+                if (empresaFiltro && (props.empresa || "") !== empresaFiltro) {
+                    return null;
+                }
+                if (selectedFeatureUids.has(getUid(feature))) {
+                    return new ol.style.Style({
+                        image: new ol.style.Circle({
+                            radius: 7,
+                            fill: new ol.style.Fill({ color: "#2563eb" }),
+                            stroke: new ol.style.Stroke({ color: "#ffffff", width: 2 })
+                        })
+                    });
+                }
+                const status = resolverStatus(props);
+                const color = STATUS_COLORS[status] || "#1d4ed8";
+                return new ol.style.Style({
+                    image: new ol.style.Circle({
+                        radius: 5,
+                        fill: new ol.style.Fill({ color }),
+                        stroke: new ol.style.Stroke({ color: "#ffffff", width: 1 })
+                    })
+                });
+            }
+        });
+
+        const geocodeLayer = new ol.layer.Vector({
+            source: geocodeSource,
+            style: new ol.style.Style({
+                image: new ol.style.Circle({
+                    radius: 7,
+                    fill: new ol.style.Fill({ color: "#E66C37" }),
+                    stroke: new ol.style.Stroke({ color: "#ffffff", width: 2 })
+                })
+            })
+        });
+
+        const drawnLayer = new ol.layer.Vector({
+            source: drawnSource,
+            style: new ol.style.Style({
+                stroke: new ol.style.Stroke({
+                    color: "rgba(37, 99, 235, 0.7)",
+                    width: 2
+                }),
+                fill: new ol.style.Fill({
+                    color: "rgba(37, 99, 235, 0.2)"
+                })
+            })
+        });
+
+        const map = new ol.Map({
+            target: "map",
+            layers: [
+                new ol.layer.Tile({ source: new ol.source.OSM() }),
+                drawnLayer,
+                pontosLayer,
+                geocodeLayer
+            ],
+            overlays: [popupOverlay],
+            view: new ol.View({
+                center: ol.proj.fromLonLat([-47.45, -23.5]),
+                zoom: 10,
+                minZoom: 2
+            })
+        });
+
+        let autoFitDone = false;
+        if (initialPoint && Array.isArray(initialPoint) && initialPoint.length === 2) {
+            map.getView().setCenter(ol.proj.fromLonLat(initialPoint));
+            map.getView().setZoom(15);
+            autoFitDone = true;
+        } else if (initialBounds && Array.isArray(initialBounds) && initialBounds.length === 4) {
+            const [minX, minY, maxX, maxY] = initialBounds;
+            const initialExtent = ol.extent.boundingExtent([
+                ol.proj.fromLonLat([minX, minY]),
+                ol.proj.fromLonLat([maxX, maxY])
+            ]);
+            map.getView().fit(initialExtent, { padding: [40, 40, 40, 40], maxZoom: 17 });
+            autoFitDone = true;
+        }
+
+        function atualizarVisibilidadePontos() {
+            const zoom = map.getView().getZoom();
+            const showSelection = zoom >= POINTS_MIN_ZOOM;
+            pontosLayer.setVisible(showSelection);
+            if (!showSelection) {
+                popupOverlay.setPosition(undefined);
+                popupElement.style.display = "none";
+            }
+            setActiveTool(currentTool, { silent: true });
+        }
+        map.getView().on("change:resolution", atualizarVisibilidadePontos);
+        atualizarVisibilidadePontos();
+
+        const selectInteraction = new ol.interaction.Select({
+            layers: [pontosLayer],
+            condition: ol.events.condition.click,
+            multi: false
+        });
+
+        const drawInteraction = new ol.interaction.Draw({
+            source: drawnSource,
+            type: "Polygon"
+        });
+        drawInteraction.setActive(false);
+
+        map.addInteraction(selectInteraction);
+        map.addInteraction(drawInteraction);
+
+        const btnSelect = document.getElementById("btn-select");
+        const btnDraw = document.getElementById("btn-draw");
+        const btnClearDraw = document.getElementById("btn-clear-draw");
+        let currentTool = "select";
+
+        function setActiveTool(tool, options = {}) {
+            let finalTool = tool;
+            const zoom = map.getView().getZoom();
+            if (tool === "draw" && zoom < POINTS_MIN_ZOOM) {
+                if (!options.silent) {
+                    alert("Aproxime o mapa para desenhar e selecionar pontos.");
+                }
+                finalTool = "select";
+            }
+            const isSelect = finalTool === "select";
+            selectInteraction.setActive(isSelect && pontosLayer.getVisible());
+            drawInteraction.setActive(finalTool === "draw");
+            btnSelect.classList.toggle("active", finalTool === "select");
+            btnDraw.classList.toggle("active", finalTool === "draw");
+            currentTool = finalTool;
+        }
+
+        btnSelect.addEventListener("click", () => setActiveTool("select"));
+        btnDraw.addEventListener("click", () => setActiveTool("draw"));
+        btnClearDraw.addEventListener("click", () => limparSelecoesLocais(true));
+
+        function avisarResultadoGeocoder(success, payload = {}) {
+            try {
+                if (window.parent) {
+                    window.parent.postMessage({ action: "geocoder:result", success, ...payload }, "*");
+                }
+            } catch (err) {
+                console.warn("Falha ao notificar resultado do geocoder:", err);
+            }
+        }
+
+        function renderPopup(feature, coordinate) {
+            const props = feature.getProperties() || {};
+            const statusKey = resolverStatus(props);
+            const status = STATUS_LABEL[statusKey] || STATUS_LABEL.indisponivel;
+            const isSelected = selectedFeatureUids.has(getUid(feature));
+
+            popupContent.innerHTML = `
+                <h4>ID: ${props.id || ""}</h4>
+                <div><strong>Status:</strong> ${status}</div>
+                <div><strong>Empresa:</strong> ${props.empresa || "N/A"}</div>
+                <div><strong>Municipio:</strong> ${props.municipio || municipioNome || "-"}</div>
+                <div><strong>Ocupantes:</strong> ${props.qtd_empresas_ocupantes ?? props.qtd_empresas ?? 0}</div>
+                <button style="margin-right:6px;" onclick="window.parent && window.parent.mostrarDetalhes ? window.parent.mostrarDetalhes('${props.id}') : null;">Ver detalhes</button>
+                <button onclick="selecionarFeature('${getUid(feature)}')">${isSelected ? 'Desselecionar' : 'Selecionar ponto'}</button>
+            `;
+            popupOverlay.setPosition(coordinate);
+            popupElement.style.display = "block";
+        }
+
+        window.selecionarFeature = (uid) => {
+            const feat = pontosSource.getFeatures().find((f) => getUid(f) === uid);
+            if (!feat) return;
+            if (selectedFeatureUids.has(uid)) {
+                selectedFeatureUids.delete(uid);
+            } else {
+                selectedFeatureUids.add(uid);
+            }
+            pontosSource.changed();
+            renderPopup(feat, feat.getGeometry().getCoordinates());
+            notificarSelecaoAtualizada();
+        };
+
+        function limparSelecoesLocais(clearDrawings = false) {
+            selectedFeatureUids.clear();
+            pontosSource.changed();
+            if (clearDrawings) {
+                drawnSource.clear();
+            }
+            popupOverlay.setPosition(undefined);
+            popupElement.style.display = "none";
+            notificarSelecaoAtualizada();
+        }
+
+        function aplicarSelecao(features, append = false) {
+            if (!append) {
+                selectedFeatureUids.clear();
+            }
+            (features || []).forEach((f) => selectedFeatureUids.add(getUid(f)));
+            pontosSource.changed();
+            notificarSelecaoAtualizada();
+        }
+
+        selectInteraction.on("select", (evt) => {
+            const feature = evt.selected[0];
+            const feats = feature ? [feature] : [];
+            aplicarSelecao(feats, false);
+            if (feature) {
+                renderPopup(feature, feature.getGeometry().getCoordinates());
+            } else {
+                popupOverlay.setPosition(undefined);
+                popupElement.style.display = "none";
+            }
+        });
+
+        map.on("pointermove", (evt) => {
+            const hit = map.hasFeatureAtPixel(evt.pixel, { layerFilter: (layer) => layer === pontosLayer });
+            map.getTargetElement().style.cursor = hit ? "pointer" : "";
+        });
+
+        const searchInput = document.getElementById("search-input");
+        const searchBtn = document.getElementById("search-btn");
+        let lastSearchQuery = "";
+
+        async function buscarEnderecoNoMapa(query) {
+            const texto = (query || "").trim();
+            if (!texto) {
+                avisarResultadoGeocoder(false, { message: "Informe um endereco para buscar." });
+                return;
+            }
+            lastSearchQuery = texto;
+            try {
+                const url = `https://nominatim.openstreetmap.org/search?format=geojson&limit=5&addressdetails=1&q=${encodeURIComponent(texto)}`;
+                const resp = await fetch(url, {
+                    headers: {
+                        "Accept": "application/json",
+                        "User-Agent": "mapa-login/1.0"
+                    }
+                });
+                const data = await resp.json();
+                const feature = (data.features || [])[0];
+                if (feature && feature.geometry && feature.geometry.coordinates) {
+                    const [lng, lat] = feature.geometry.coordinates;
+                    destacarCoordenada(lng, lat, feature.properties && (feature.properties.display_name || feature.properties.name));
+                    avisarResultadoGeocoder(true, { lat, lng, label: feature.properties && feature.properties.display_name });
+                    lastSearchQuery = "";
+                } else {
+                    avisarResultadoGeocoder(false, { message: "Endereco nao encontrado.", query: texto });
+                }
+            } catch (error) {
+                console.error("Erro ao buscar endereco:", error);
+                avisarResultadoGeocoder(false, { message: "Erro ao buscar endereco.", query: texto });
+            }
+        }
+
+        function destacarCoordenada(lng, lat, label) {
+            const coordinate = ol.proj.fromLonLat([lng, lat]);
+            geocodeSource.clear();
+            const marker = new ol.Feature({
+                geometry: new ol.geom.Point(coordinate),
+                name: label || ""
+            });
+            geocodeSource.addFeature(marker);
+            map.getView().animate({ center: coordinate, zoom: 16, duration: 600 });
+
+            if (label) {
+                popupContent.innerHTML = `<div><strong>${label}</strong></div>`;
+                popupOverlay.setPosition(coordinate);
+                popupElement.style.display = "block";
+            }
+        }
+
+        searchBtn.addEventListener("click", () => buscarEnderecoNoMapa(searchInput.value));
+        searchInput.addEventListener("keydown", (evt) => {
+            if (evt.key === "Enter") {
+                buscarEnderecoNoMapa(searchInput.value);
+            }
+        });
+
+        window.addEventListener("message", (event) => {
+            if (!event.data || !event.data.action) return;
+
+            if (event.data.action === "searchAddress") {
+                const query = (event.data.query || "").trim();
+                if (query) {
+                    searchInput.value = query;
+                    buscarEnderecoNoMapa(query);
+                } else {
+                    avisarResultadoGeocoder(false, { message: "Informe um endereco para buscar." });
+                }
+                return;
+            }
+
+            if (event.data.action === "flyTo") {
+                const { lat, lng, label } = event.data;
+                if (typeof lat === "number" && typeof lng === "number") {
+                    destacarCoordenada(lng, lat, label);
+                }
+                return;
+            }
+
+            if (event.data.action === "activateDrawing") {
+                setActiveTool("draw");
+                return;
+            }
+
+            if (event.data.action === "deactivateDrawing") {
+                setActiveTool("select");
+                return;
+            }
+
+            if (event.data.action === "clearSelection") {
+                limparSelecoesLocais(true);
+            }
+        });
+
+        pontosSource.on("change", () => {
+            if (autoFitDone) {
+                return;
+            }
+            if (pontosSource.getState() === "ready" && pontosSource.getFeatures().length) {
+                const extent = pontosSource.getExtent();
+                if (Array.isArray(extent) && extent.every((value) => Number.isFinite(value))) {
+                    map.getView().fit(extent, { padding: [40, 40, 40, 40], maxZoom: 17 });
+                    autoFitDone = true;
+                }
+            }
+        });
+
+        drawInteraction.on("drawend", (evt) => {
+            const polygon3857 = evt.feature.getGeometry();
+            const found = [];
+            pontosSource.getFeatures().forEach((f) => {
+                const coord = f.getGeometry().getCoordinates();
+                if (polygon3857.intersectsCoordinate(coord)) {
+                    found.push(f);
+                }
+            });
+            aplicarSelecao(found, true);
+
+            const polygon4326 = polygon3857.clone().transform("EPSG:3857", "EPSG:4326");
+            const coords = polygon4326.getCoordinates();
+            if (window.parent) {
+                window.parent.postMessage({ action: "polygon:created", coordinates: coords }, "*");
+            }
+        });
+        window.clearSelectedFeatures = () => limparSelecoesLocais(true);
+    </script>
+</body>
+</html>

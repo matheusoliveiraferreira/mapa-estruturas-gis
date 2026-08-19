@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - MAPA DE ESTRUTURAS</title>
+    <link rel="icon" href="{{ url_for('static', filename='logo.png') }}" type="image/png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+    <link href="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@3.6.0/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1.3.0/dist/maplibre-gl-geocoder.css" rel="stylesheet" />
+    <script src="https://unpkg.com/@maplibre/maplibre-gl-geocoder@1.3.0/dist/maplibre-gl-geocoder.min.js"></script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        :root{
+            --primary:#E66C37;
+            --primary-dark:#d55a27;
+            --sidebar-w:260px;
+            --topbar-h:48px;
+            --toolbar-h:42px;
+            --bg:#f0f2f5;
+            --sidebar-bg:#1a1d27;
+            --sidebar-text:#c8ccd4;
+            --sidebar-active:rgba(230,108,55,0.15);
+            --sidebar-active-text:#E66C37;
+            --surface:#fff;
+            --border:#e2e5ea;
+            --text:#333;
+            --text-muted:#888;
+        }
+        html,body{height:100%;overflow:hidden;font-family:'Inter',sans-serif;background:var(--bg)}
+
+        /* ---- LAYOUT GRID ---- */
+        .app-layout{display:flex;height:100vh;overflow:hidden}
+
+        /* ---- SIDEBAR ---- */
+        .sidebar{
+            width:var(--sidebar-w);
+            background:var(--sidebar-bg);
+            display:flex;flex-direction:column;flex-shrink:0;
+            border-right:1px solid rgba(255,255,255,0.06);
+            z-index:10;
+        }
+        .sidebar-brand{
+            height:var(--topbar-h);
+            display:flex;align-items:center;gap:10px;
+            padding:0 18px;border-bottom:1px solid rgba(255,255,255,0.06);
+            flex-shrink:0;
+        }
+        .sidebar-brand img{height:24px}
+        .sidebar-brand span{font-size:13px;font-weight:700;color:#fff;letter-spacing:.02em}
+
+        .sidebar-user{
+            padding:16px 18px;border-bottom:1px solid rgba(255,255,255,0.06);
+            display:flex;align-items:center;gap:10px;flex-shrink:0;
+        }
+        .sidebar-user .avatar{
+            width:34px;height:34px;border-radius:10px;
+            background:rgba(230,108,55,0.2);color:var(--primary);
+            display:grid;place-items:center;font-size:15px;font-weight:700;flex-shrink:0;
+        }
+        .sidebar-user .info{overflow:hidden}
+        .sidebar-user .info .name{font-size:13px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .sidebar-user .info .role{font-size:11px;color:var(--sidebar-text)}
+
+        .sidebar-nav{flex:1;overflow-y:auto;padding:12px 10px}
+        .sidebar-nav .nav-section{
+            font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+            color:rgba(200,204,212,0.45);padding:10px 8px 6px;
+        }
+        .sidebar-nav .nav-item{
+            display:flex;align-items:center;gap:10px;padding:9px 12px;
+            border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;
+            color:var(--sidebar-text);transition:all .15s;text-decoration:none;
+            margin-bottom:2px;
+        }
+        .sidebar-nav .nav-item:hover{background:rgba(255,255,255,0.05);color:#fff}
+        .sidebar-nav .nav-item.active{background:var(--sidebar-active);color:var(--sidebar-active-text);font-weight:600}
+        .sidebar-nav .nav-item i{font-size:16px;width:20px;text-align:center}
+
+        .sidebar-footer{
+            padding:12px 18px;border-top:1px solid rgba(255,255,255,0.06);flex-shrink:0;
+        }
+        .sidebar-footer a{
+            display:flex;align-items:center;gap:8px;font-size:13px;
+            color:var(--sidebar-text);text-decoration:none;transition:color .15s;
+        }
+        .sidebar-footer a:hover{color:#ff6b6b}
+
+        /* ---- MAIN CONTENT ---- */
+        .main-content{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+
+        /* ---- TOP BAR ---- */
+        .topbar{
+            height:var(--topbar-h);display:flex;align-items:center;justify-content:space-between;
+            padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;
+        }
+        .topbar .page-title{font-size:14px;font-weight:600;color:var(--text)}
+        .topbar .search-box{position:relative;width:300px}
+        .topbar .search-box input{
+            width:100%;height:32px;border:1px solid var(--border);border-radius:8px;
+            padding:0 12px 0 32px;font-size:13px;outline:none;transition:border-color .2s;
+        }
+        .topbar .search-box input:focus{border-color:var(--primary)}
+        .topbar .search-box i{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:14px;color:var(--text-muted)}
+
+        /* ---- GIS TOOLBAR ---- */
+        .gis-toolbar{
+            height:var(--toolbar-h);display:flex;align-items:center;gap:6px;
+            padding:0 12px;background:var(--surface);border-bottom:1px solid var(--border);
+            flex-shrink:0;
+        }
+        .gis-toolbar .tb-group{display:flex;align-items:center;gap:2px;padding:0 4px}
+        .gis-toolbar .tb-sep{width:1px;height:24px;background:var(--border);margin:0 6px}
+        .gis-toolbar .tb-btn{
+            display:inline-flex;align-items:center;gap:5px;padding:5px 10px;
+            border:1px solid var(--border);border-radius:6px;background:#fff;
+            font-size:12px;font-weight:500;color:var(--text);cursor:pointer;
+            transition:all .15s;white-space:nowrap;
+        }
+        .gis-toolbar .tb-btn:hover{background:#f5f5f5;border-color:#ccc}
+        .gis-toolbar .tb-btn.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+        .gis-toolbar .tb-btn.active:hover{background:var(--primary-dark)}
+        .gis-toolbar .tb-btn i{font-size:14px}
+        .gis-toolbar .tb-btn.danger{color:#dc3545;border-color:#f5c6cb}
+        .gis-toolbar .tb-btn.danger:hover{background:#dc3545;color:#fff;border-color:#dc3545}
+        .gis-toolbar .tb-btn.success{color:#198754;border-color:#b7e4c7}
+        .gis-toolbar .tb-btn.success:hover{background:#198754;color:#fff;border-color:#198754}
+        .gis-toolbar .tb-badge{
+            display:inline-flex;align-items:center;gap:4px;padding:4px 10px;
+            background:rgba(230,108,55,0.1);color:var(--primary);border-radius:6px;
+            font-size:12px;font-weight:600;
+        }
+        .gis-toolbar .tb-toggle{
+            display:inline-flex;align-items:center;gap:5px;padding:5px 10px;
+            border:1px solid var(--border);border-radius:6px;background:#fff;
+            font-size:12px;font-weight:500;color:var(--text);cursor:pointer;
+            transition:all .15s;
+        }
+        .gis-toolbar .tb-toggle.on{background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7}
+        .gis-toolbar .tb-toggle.off{background:#fff;color:var(--text-muted)}
+
+        /* ---- MAP AREA ---- */
+        .map-area{flex:1;position:relative;overflow:hidden}
+        .map-area iframe{width:100%;height:100%;border:none}
+
+        /* ---- FILTER PANEL (shown as page) ---- */
+        .filter-page{
+            flex:1;display:flex;align-items:center;justify-content:center;
+            background:var(--bg);overflow:hidden;
+        }
+        .filter-card{
+            background:var(--surface);border-radius:12px;padding:32px;
+            box-shadow:0 2px 12px rgba(0,0,0,0.06);max-width:520px;width:100%;
+            border-top:3px solid var(--primary);
+        }
+        .filter-card h5{font-size:16px;font-weight:700;color:var(--primary);margin-bottom:20px}
+        .filter-card label{font-size:12px;font-weight:600;color:var(--text);margin-bottom:4px}
+        .filter-card select{font-size:13px;border-radius:8px}
+        .filter-card select:focus{border-color:var(--primary);box-shadow:0 0 0 .2rem rgba(230,108,55,.15)}
+        .filter-card .btn-filter{
+            background:var(--primary);border:none;color:#fff;font-weight:600;
+            padding:10px 24px;border-radius:8px;font-size:13px;width:100%;
+            transition:background .2s;
+        }
+        .filter-card .btn-filter:hover{background:var(--primary-dark)}
+        .filter-card .points-count{
+            margin-top:12px;font-size:13px;font-weight:600;color:var(--primary);
+            padding:6px 14px;background:rgba(230,108,55,0.08);border-radius:8px;
+            display:inline-block;
+        }
+
+        /* ---- DATA PAGE ---- */
+        .data-page{
+            flex:1;overflow-y:auto;padding:24px;background:var(--bg);
+        }
+        .metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:24px}
+        .metric-card{
+            background:var(--surface);border-radius:10px;padding:18px 20px;
+            border:1px solid var(--border);
+        }
+        .metric-card .metric-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:6px}
+        .metric-card .metric-value{font-size:26px;font-weight:700;color:var(--text);line-height:1.1}
+        .metric-card .metric-sub{font-size:12px;color:var(--text-muted);margin-top:4px}
+        .metric-card.orange .metric-value{color:var(--primary)}
+        .metric-card.green .metric-value{color:#198754}
+        .metric-card.red .metric-value{color:#dc3545}
+        .metric-card.purple .metric-value{color:#6f42c1}
+
+        .data-table-wrap{
+            background:var(--surface);border-radius:10px;border:1px solid var(--border);overflow:hidden;
+        }
+        .data-table-wrap .table-header{
+            padding:14px 18px;border-bottom:1px solid var(--border);
+            display:flex;align-items:center;justify-content:space-between;
+        }
+        .data-table-wrap .table-header h6{font-size:14px;font-weight:700;margin:0;color:var(--text)}
+        .data-table{width:100%;border-collapse:collapse;font-size:13px}
+        .data-table th{
+            padding:10px 16px;text-align:left;font-weight:600;font-size:11px;
+            text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);
+            background:#fafafa;border-bottom:1px solid var(--border);
+        }
+        .data-table td{padding:10px 16px;border-bottom:1px solid #f0f0f0;color:var(--text)}
+        .data-table tr:hover td{background:#fafbfc}
+
+        /* ---- Geocoder inside topbar ---- */
+        .topbar #geocoder-container .maplibregl-ctrl-geocoder{
+            min-width:260px;width:100%;box-shadow:none;border-radius:8px;
+            border:1px solid var(--border);font-size:13px;
+        }
+        .topbar #geocoder-container .maplibregl-ctrl-geocoder--input{
+            height:32px;padding:4px 8px;font-size:13px;
+        }
+        .topbar #geocoder-container .maplibregl-ctrl-geocoder--button{display:none}
+
+        /* Scrollbar */
+        ::-webkit-scrollbar{width:6px}
+        ::-webkit-scrollbar-track{background:transparent}
+        ::-webkit-scrollbar-thumb{background:#ccc;border-radius:3px}
+        ::-webkit-scrollbar-thumb:hover{background:#aaa}
+
+        /* hide pages */
+        .page-hidden{display:none !important}
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo">
+                <span>MAPA ESTRUTURAS</span>
+            </div>
+
+            <div class="sidebar-user">
+                <div class="avatar">{{ user_name[0] | upper if user_name else 'U' }}</div>
+                <div class="info">
+                    <div class="name">{{ user_name }}</div>
+                    <div class="role">{{ 'Administrador' if user_role == 'admin' else 'Usuário' }}</div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-section">Principal</div>
+                <a class="nav-item active" data-page="mapa" onclick="showPage('mapa')">
+                    <i class="bi bi-map"></i> Mapa
+                </a>
+                <a class="nav-item" data-page="dados" onclick="showPage('dados')">
+                    <i class="bi bi-bar-chart-line"></i> Dados e Métricas
+                </a>
+
+                {% if user_role == 'admin' %}
+                <div class="nav-section">Administração</div>
+                <a class="nav-item" href="{{ url_for('admin_dashboard') }}">
+                    <i class="bi bi-speedometer2"></i> Painel de Atividades
+                </a>
+                <a class="nav-item" href="{{ url_for('users') }}">
+                    <i class="bi bi-people"></i> Gerenciar Usuários
+                </a>
+                <a class="nav-item" onclick="iniciarAtualizacaoDados()" style="cursor:pointer">
+                    <i class="bi bi-arrow-repeat"></i> Atualizar Dados
+                </a>
+                {% endif %}
+            </nav>
+
+            <div class="sidebar-footer">
+                <a href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-left"></i> Sair</a>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <div class="main-content">
+            <!-- TOP BAR -->
+            <div class="topbar">
+                <span class="page-title" id="page-title">Mapa de Estruturas</span>
+                <div id="geocoder-container" style="width:300px"></div>
+            </div>
+
+            <!-- ============ PAGE: MAPA ============ -->
+            <div id="page-mapa" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
+                <!-- Filter view -->
+                <div id="filter-view" class="filter-page">
+                    <div class="filter-card">
+                        <h5><i class="bi bi-funnel me-2"></i>Filtrar Mapa</h5>
+                        <form id="filter-form" action="javascript:void(0);" onsubmit="carregarMapa(event)">
+                            <div class="mb-3">
+                                <label for="empresa" class="form-label">Empresa</label>
+                                <select class="form-select form-select-sm" id="empresa" name="empresa">
+                                    <option value="">Todas</option>
+                                    {% for empresa in empresas %}
+                                    <option value="{{ empresa }}">{{ empresa }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="municipio" class="form-label">Município</label>
+                                <select class="form-select form-select-sm" id="municipio" name="municipio">
+                                    <option value="">Todos</option>
+                                    {% for municipio in municipios %}
+                                    <option value="{{ municipio }}">{{ municipio }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <button type="submit" class="btn-filter"><i class="bi bi-search me-2"></i>Visualizar Mapa</button>
+                        </form>
+                        <div id="quantidade-pontos" class="points-count" style="display:none"></div>
+                    </div>
+                </div>
+
+                <!-- Map view (hidden until filter submitted) -->
+                <div id="map-view" class="page-hidden" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
+                    <!-- GIS Toolbar -->
+                    <div class="gis-toolbar" id="gis-toolbar">
+                        <div class="tb-group">
+                            <button class="tb-btn" onclick="voltarParaFiltros()" title="Voltar aos filtros"><i class="bi bi-arrow-left"></i> Filtros</button>
+                        </div>
+                        <div class="tb-sep"></div>
+                        <div class="tb-group">
+                            <button class="tb-toggle off" id="tb-toggle-postes" onclick="toggleLayerPostes()" title="Ativar/Desativar postes">
+                                <i class="bi bi-geo-alt"></i> Postes
+                            </button>
+                            <button class="tb-toggle off" id="tb-toggle-objetos" onclick="toggleLayerObjetos()" title="Ativar/Desativar equipamentos">
+                                <i class="bi bi-lightning"></i> Equipamentos
+                            </button>
+                        </div>
+                        <div class="tb-sep"></div>
+                        <div class="tb-group">
+                            <button class="tb-btn" id="btn-desenhar-poligono" onclick="toggleModoDesenho()" title="Desenhar polígono de seleção">
+                                <i class="bi bi-pentagon"></i> Polígono
+                            </button>
+                            <button class="tb-btn" id="btn-fechar-poligono" onclick="fecharPoligono()" style="display:none" title="Fechar e processar polígono">
+                                <i class="bi bi-check2-square"></i> Fechar
+                            </button>
+                            <button class="tb-btn" id="btn-finalizar-poligono" onclick="finalizarPoligono()" style="display:none" title="Finalizar desenho">
+                                <i class="bi bi-check-lg"></i> Finalizar
+                            </button>
+                        </div>
+                        <div class="tb-sep"></div>
+                        <div class="tb-group">
+                            <button class="tb-btn success" id="btn-exportar-txt" style="display:none" onclick="exportarSelecaoTXT()">
+                                <i class="bi bi-file-earmark-text"></i> TXT
+                            </button>
+                            <button class="tb-btn success" id="btn-exportar-excel" style="display:none" onclick="exportarSelecaoExcel()">
+                                <i class="bi bi-file-earmark-spreadsheet"></i> API
+                            </button>
+                            <span id="export-loading" class="spinner-border spinner-border-sm text-primary ms-1" role="status" style="display:none"></span>
+                            <button class="tb-btn" id="btn-exportar-imagem" style="display:none" onclick="exportarSelecaoImagem()">
+                                <i class="bi bi-image"></i> Mapa
+                            </button>
+                            <button class="tb-btn success" id="btn-download-mapa" style="display:none" onclick="downloadMapa()">
+                                <i class="bi bi-download"></i> Download
+                            </button>
+                            <button class="tb-btn danger" id="btn-limpar-selecao" style="display:none" onclick="limparSelecao()">
+                                <i class="bi bi-trash3"></i> Limpar
+                            </button>
+                        </div>
+                        <div style="margin-left:auto">
+                            <span class="tb-badge" id="pontos-selecionados-contador" style="display:none">0 selecionados</span>
+                        </div>
+                    </div>
+                    <!-- Map iframe -->
+                    <div class="map-area">
+                        <iframe id="map-frame" name="map-frame" src="about:blank"></iframe>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ PAGE: DADOS ============ -->
+            <div id="page-dados" class="data-page page-hidden">
+                <h5 style="font-size:18px;font-weight:700;margin-bottom:20px;color:var(--text)">
+                    <i class="bi bi-bar-chart-line me-2" style="color:var(--primary)"></i>Dados e Métricas
+                </h5>
+
+                <!-- Metric cards -->
+                <div class="metric-grid" id="metrics-grid">
+                    <div class="metric-card orange">
+                        <div class="metric-label">Total de Postes</div>
+                        <div class="metric-value" id="m-total-postes">-</div>
+                    </div>
+                    <div class="metric-card green">
+                        <div class="metric-label">Postes Próprios</div>
+                        <div class="metric-value" id="m-postes-proprios">-</div>
+                        <div class="metric-sub">Até 5 pontos de ocupação cada</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">Total de Pontos de Ocupação</div>
+                        <div class="metric-value" id="m-total-pontos">-</div>
+                        <div class="metric-sub">Postes próprios × 5</div>
+                    </div>
+                    <div class="metric-card green">
+                        <div class="metric-label">Pontos Disponíveis</div>
+                        <div class="metric-value" id="m-pontos-disponiveis">-</div>
+                        <div class="metric-sub">Ainda podem ser ocupados</div>
+                    </div>
+                    <div class="metric-card red">
+                        <div class="metric-label">Pontos Ocupados</div>
+                        <div class="metric-value" id="m-pontos-ocupados">-</div>
+                    </div>
+                    <div class="metric-card purple">
+                        <div class="metric-label">Taxa de Ocupação</div>
+                        <div class="metric-value" id="m-taxa-ocupacao">-</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-label">Postes com Possível Ocupação</div>
+                        <div class="metric-value" id="m-possiveis">-</div>
+                        <div class="metric-sub">5 ocupantes (possível disponível)</div>
+                    </div>
+                    <div class="metric-card red">
+                        <div class="metric-label">Postes Indisponíveis</div>
+                        <div class="metric-value" id="m-indisponiveis">-</div>
+                        <div class="metric-sub">Mais de 5 ocupantes</div>
+                    </div>
+                </div>
+
+                <!-- Table: postes por cidade -->
+                <div class="data-table-wrap">
+                    <div class="table-header">
+                        <h6><i class="bi bi-building me-2"></i>Postes por Município</h6>
+                        <input type="text" id="table-search" placeholder="Buscar município..." 
+                               style="border:1px solid var(--border);border-radius:6px;padding:5px 12px;font-size:12px;width:220px;outline:none"
+                               oninput="filtrarTabela()">
+                    </div>
+                    <div style="max-height:calc(100vh - 420px);overflow-y:auto">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Município</th>
+                                    <th>Total Postes</th>
+                                    <th>Próprios</th>
+                                    <th>Pontos Totais</th>
+                                    <th>Ocupados</th>
+                                    <th>Disponíveis</th>
+                                    <th>Possível Ocupação</th>
+                                    <th>Taxa Ocupação</th>
+                                </tr>
+                            </thead>
+                            <tbody id="city-table-body">
+                                <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:40px">Carregando dados...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para atualização de dados -->
+    <div class="modal fade" id="atualizarDadosModal" tabindex="-1" aria-labelledby="atualizarDadosModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="atualizarDadosModalLabel">Atualização de Dados</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="atualizar-dados-spinner" class="text-center mb-3">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Processando...</span>
+                        </div>
+                        <p>Iniciando atualização de dados...</p>
+                    </div>
+                    <div id="atualizar-dados-mensagem" class="alert alert-info">
+                        <p>Esta operação irá processar o arquivo Excel e gerar arquivos JSON para cada município.</p>
+                        <p>O sistema continuará funcionando normalmente durante a atualização.</p>
+                        <p>Deseja continuar?</p>
+                    </div>
+                    <div id="atualizar-dados-resultado" class="alert alert-success" style="display: none;"></div>
+                    <div id="atualizar-dados-erro" class="alert alert-danger" style="display: none;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                    <button type="button" id="btn-confirmar-atualizacao" class="btn btn-primary" style="background:var(--primary);border-color:var(--primary)">Atualizar Dados</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal para exibir detalhes do ponto -->
+    <div class="modal fade" id="pontoDetalhesModal" tabindex="-1" aria-labelledby="pontoDetalhesModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="pontoDetalhesModalLabel">Detalhes do Ponto</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="text-center mb-3" id="loading-spinner">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Carregando...</span>
+                        </div>
+                        <p>Carregando detalhes...</p>
+                    </div>
+                    <div id="ponto-detalhes" style="display: none;">
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">ID do Sistema:</div>
+                            <div id="ponto-id"></div>
+                        </div>
+                        <!-- ID Original removido conforme solicitado -->
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">Status:</div>
+                            <div id="ponto-status-container">
+                                <span id="ponto-status" style="display:inline-block;padding:5px 10px;border-radius:4px;color:white;font-weight:bold"></span>
+                            </div>
+                        </div>
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">Município:</div>
+                            <div id="ponto-municipio"></div>
+                        </div>
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">Empresa:</div>
+                            <div id="ponto-empresa"></div>
+                        </div>
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">Coordenadas:</div>
+                            <div id="ponto-coordenadas"></div>
+                        </div>
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">Ocupantes:</div>
+                            <div id="ponto-ocupantes"></div>
+                        </div>
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">Empresas Ocupantes:</div>
+                            <div id="ponto-empresas-ocupantes"></div>
+                        </div>
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">Quantidade de Empresas:</div>
+                            <div id="ponto-qtd-empresas"></div>
+                        </div>
+                        <div class="detail-row" style="margin-bottom:10px">
+                            <div style="font-weight:bold">Atividade:</div>
+                            <div id="ponto-atividade"></div>
+                        </div>
+                    </div>
+                    <div id="erro-detalhes" class="alert alert-danger" style="display: none;">
+                        Não foi possível carregar os detalhes do ponto. Por favor, tente novamente.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    // ======================== PAGE NAVIGATION ========================
+    function showPage(page) {
+        // Hide all pages
+        document.getElementById('page-mapa').classList.add('page-hidden');
+        document.getElementById('page-dados').classList.add('page-hidden');
+        
+        // Reset nav items
+        document.querySelectorAll('.sidebar-nav .nav-item').forEach(el => el.classList.remove('active'));
+        
+        if (page === 'mapa') {
+            document.getElementById('page-mapa').classList.remove('page-hidden');
+            document.getElementById('page-title').textContent = 'Mapa de Estruturas';
+            document.querySelector('[data-page="mapa"]').classList.add('active');
+            // Show correct sub-view
+            if (mapaCarregado) {
+                document.getElementById('filter-view').classList.add('page-hidden');
+                document.getElementById('map-view').classList.remove('page-hidden');
+                document.getElementById('map-view').style.display = 'flex';
+            } else {
+                document.getElementById('filter-view').classList.remove('page-hidden');
+                document.getElementById('filter-view').style.display = 'flex';
+                document.getElementById('map-view').classList.add('page-hidden');
+            }
+        } else if (page === 'dados') {
+            document.getElementById('page-dados').classList.remove('page-hidden');
+            document.getElementById('page-title').textContent = 'Dados e Métricas';
+            document.querySelector('[data-page="dados"]').classList.add('active');
+            carregarMetricas();
+        }
+    }
+
+    let mapaCarregado = false;
+    let postesAtivos = false;
+    let objetosAtivos = false;
+
+    // ======================== LAYER TOGGLES ========================
+    function toggleLayerPostes() {
+        const btn = document.getElementById('tb-toggle-postes');
+        postesAtivos = !postesAtivos;
+        btn.classList.toggle('on', postesAtivos);
+        btn.classList.toggle('off', !postesAtivos);
+        
+        const iframe = document.getElementById('map-frame');
+        if (iframe.contentWindow) {
+            iframe.contentWindow.postMessage({ action: 'togglePostes', visible: postesAtivos }, '*');
+        }
+    }
+
+    function toggleLayerObjetos() {
+        const btn = document.getElementById('tb-toggle-objetos');
+        objetosAtivos = !objetosAtivos;
+        btn.classList.toggle('on', objetosAtivos);
+        btn.classList.toggle('off', !objetosAtivos);
+        
+        const iframe = document.getElementById('map-frame');
+        if (iframe.contentWindow) {
+            iframe.contentWindow.postMessage({ action: 'toggleObjetos', visible: objetosAtivos }, '*');
+        }
+    }
+
+    // ======================== FILTER LOGIC ========================
+    document.addEventListener('DOMContentLoaded', function() {
+        function atualizarQuantidadePontos() {
+            const municipio = document.getElementById('municipio').value;
+            const empresa = document.getElementById('empresa').value;
+            
+            fetch('{{ url_for("get_data") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ municipio, empresa })
+            })
+            .then(r => r.json())
+            .then(data => {
+                const el = document.getElementById('quantidade-pontos');
+                el.textContent = `Quantidade de pontos: ${data.quantidade}`;
+                el.style.display = 'inline-block';
+            })
+            .catch(err => console.error('Erro:', err));
+        }
+        
+        function atualizarMunicipios() {
+            const empresa = document.getElementById('empresa').value;
+            const municipioSelect = document.getElementById('municipio');
+            municipioSelect.disabled = true;
+            const municipioAtual = municipioSelect.value;
+            
+            fetch('{{ url_for("get_municipios_por_empresa") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ empresa })
+            })
+            .then(r => r.json())
+            .then(data => {
+                municipioSelect.innerHTML = '';
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = 'Todos';
+                municipioSelect.appendChild(opt);
+                
+                if (data.municipios && data.municipios.length > 0) {
+                    data.municipios.forEach(m => {
+                        const o = document.createElement('option');
+                        o.value = m;
+                        o.textContent = m;
+                        municipioSelect.appendChild(o);
+                        if (m === municipioAtual) o.selected = true;
+                    });
+                }
+                municipioSelect.disabled = false;
+                atualizarQuantidadePontos();
+            })
+            .catch(err => {
+                console.error('Erro:', err);
+                municipioSelect.disabled = false;
+            });
+        }
+        
+        document.getElementById('municipio').addEventListener('change', atualizarQuantidadePontos);
+        document.getElementById('empresa').addEventListener('change', atualizarMunicipios);
+        atualizarMunicipios();
+        atualizarQuantidadePontos();
+        criarGeocoderNavbar();
+    });
+
+    // ======================== GEOCODER ========================
+    function criarGeocoderNavbar() {
+        const container = document.getElementById('geocoder-container');
+        const iframe = document.getElementById('map-frame');
+        if (!container || !iframe) return;
+        if (window._navbarGeocoderInicializado) return;
+        window._navbarGeocoderInicializado = true;
+
+        const geocodingService = {
+            forwardGeocode: async (config) => {
+                const query = (config.query || '').trim();
+                if (!query) return { type: 'FeatureCollection', features: [] };
+                const limit = config.limit || 5;
+                const url = `https://nominatim.openstreetmap.org/search?format=geojson&limit=${limit}&addressdetails=1&q=${encodeURIComponent(query)}`;
+                const response = await fetch(url, { headers: { 'Accept': 'application/json', 'User-Agent': 'mapa-login/1.0' } });
+                const data = await response.json();
+                const features = (data.features || []).map((feature, idx) => {
+                    const center = feature.geometry && feature.geometry.coordinates;
+                    return {
+                        type: 'Feature', geometry: feature.geometry,
+                        properties: feature.properties || {},
+                        center, place_name: (feature.properties && feature.properties.display_name) || query,
+                        text: (feature.properties && feature.properties.display_name) || query,
+                        relevance: feature.properties && feature.properties.importance ? feature.properties.importance : 1 - idx * 0.01
+                    };
+                });
+                return { type: 'FeatureCollection', features };
+            }
+        };
+
+        const navbarGeocoder = new MaplibreGeocoder(geocodingService, {
+            maplibregl, marker: false, showResultsWhileTyping: false, flyTo: false,
+            placeholder: 'Buscar endereço...'
+        });
+        navbarGeocoder.addTo(container);
+        navbarGeocoder.on('result', (ev) => {
+            const result = ev.result || {};
+            const coords = result.center || (result.geometry && result.geometry.coordinates);
+            if (!iframe.contentWindow) { alert('Mapa não carregado.'); return; }
+            if (Array.isArray(coords) && coords.length >= 2) {
+                iframe.contentWindow.postMessage({ action: 'focusCoordinates', coords, label: result.place_name || '' }, '*');
+            }
+        });
+    }
+
+    // ======================== MAP LOADING ========================
+    function carregarMapa(event) {
+        event.preventDefault();
+        mapaCarregado = true;
+        
+        document.getElementById('filter-view').classList.add('page-hidden');
+        document.getElementById('filter-view').style.display = 'none';
+        document.getElementById('map-view').classList.remove('page-hidden');
+        document.getElementById('map-view').style.display = 'flex';
+
+        // Reset toggle states
+        postesAtivos = false;
+        objetosAtivos = false;
+        document.getElementById('tb-toggle-postes').classList.remove('on');
+        document.getElementById('tb-toggle-postes').classList.add('off');
+        document.getElementById('tb-toggle-objetos').classList.remove('on');
+        document.getElementById('tb-toggle-objetos').classList.add('off');
+        
+        const municipio = document.getElementById('municipio').value;
+        const empresa = document.getElementById('empresa').value;
+        const iframe = document.getElementById('map-frame');
+        const params = new URLSearchParams();
+        if (municipio) params.append('municipio', municipio);
+        if (empresa) params.append('empresa', empresa);
+        iframe.src = "{{ url_for('maplibre_map') }}" + (params.toString() ? '?' + params.toString() : '');
+        
+        fetch("{{ url_for('get_data') }}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ municipio, empresa })
+        })
+        .then(r => r.json())
+        .then(data => { todosOsPontos = data.pontos; })
+        .catch(err => console.error('Erro:', err));
+    }
+
+    function voltarParaFiltros() {
+        mapaCarregado = false;
+        document.getElementById('filter-view').classList.remove('page-hidden');
+        document.getElementById('filter-view').style.display = 'flex';
+        document.getElementById('map-view').classList.add('page-hidden');
+        document.getElementById('map-view').style.display = 'none';
+    }
+
+    // ======================== SELECTION & POLYGON ========================
+    let pontosSelecionados = {};
+    let modoDesenhoAtivo = false;
+    let todosOsPontos = [];
+
+    function pointInPolygon(point, polygon) {
+        const x = point[0], y = point[1];
+        let inside = false;
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            const xi = polygon[i][0], yi = polygon[i][1];
+            const xj = polygon[j][0], yj = polygon[j][1];
+            const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+            if (intersect) inside = !inside;
+        }
+        return inside;
+    }
+
+    function toggleModoDesenho() {
+        const iframe = document.getElementById('map-frame');
+        if (!iframe.contentWindow) { alert('O mapa ainda não foi carregado.'); return; }
+        
+        modoDesenhoAtivo = !modoDesenhoAtivo;
+        const btn = document.getElementById('btn-desenhar-poligono');
+        const btnFechar = document.getElementById('btn-fechar-poligono');
+        const btnFinalizar = document.getElementById('btn-finalizar-poligono');
+        
+        if (modoDesenhoAtivo) {
+            btn.classList.add('active');
+            btn.innerHTML = '<i class="bi bi-pentagon-fill"></i> Cancelar';
+            if (btnFechar) btnFechar.style.display = 'inline-flex';
+            if (btnFinalizar) btnFinalizar.style.display = 'inline-flex';
+            iframe.contentWindow.postMessage({ action: 'activateDrawing' }, '*');
+        } else {
+            btn.classList.remove('active');
+            btn.innerHTML = '<i class="bi bi-pentagon"></i> Polígono';
+            if (btnFechar) btnFechar.style.display = 'none';
+            if (btnFinalizar) btnFinalizar.style.display = 'none';
+            iframe.contentWindow.postMessage({ action: 'deactivateDrawing' }, '*');
+        }
+    }
+
+    function fecharPoligono() {
+        const iframe = document.getElementById('map-frame');
+        if (!iframe.contentWindow) return;
+        iframe.contentWindow.postMessage({ action: 'closePolygon' }, '*');
+        resetPolygonUI();
+    }
+
+    function finalizarPoligono() {
+        const iframe = document.getElementById('map-frame');
+        if (!iframe.contentWindow) return;
+        iframe.contentWindow.postMessage({ action: 'finalizePolygon' }, '*');
+        resetPolygonUI();
+    }
+
+    function resetPolygonUI() {
+        modoDesenhoAtivo = false;
+        const btn = document.getElementById('btn-desenhar-poligono');
+        const btnFechar = document.getElementById('btn-fechar-poligono');
+        const btnFinalizar = document.getElementById('btn-finalizar-poligono');
+        if (btn) { btn.classList.remove('active'); btn.innerHTML = '<i class="bi bi-pentagon"></i> Polígono'; }
+        if (btnFechar) btnFechar.style.display = 'none';
+        if (btnFinalizar) btnFinalizar.style.display = 'none';
+    }
+
+    function enviarSelecaoParaIframe() {
+        const iframe = document.getElementById('map-frame');
+        if (!iframe || !iframe.contentWindow) return;
+        iframe.contentWindow.postMessage({ action: 'highlightPoints', pontos: Object.values(pontosSelecionados) }, '*');
+    }
+
+    function atualizarContadorSelecao() {
+        const contador = document.getElementById('pontos-selecionados-contador');
+        const btns = ['btn-exportar-txt','btn-exportar-excel','btn-exportar-imagem','btn-limpar-selecao','btn-download-mapa'];
+        const qtd = Object.keys(pontosSelecionados).length;
+        
+        if (qtd > 0) {
+            contador.textContent = `${qtd} selecionado${qtd > 1 ? 's' : ''}`;
+            contador.style.display = 'inline-flex';
+            btns.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'inline-flex'; });
+        } else {
+            contador.style.display = 'none';
+            btns.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+        }
+    }
+
+    function centralizarMapa(lat, lng) {
+        const iframe = document.getElementById('map-frame');
+        if (iframe.contentWindow) {
+            iframe.contentWindow.postMessage({ action: 'focusCoordinates', coords: [lng, lat], label: '' }, '*');
+        }
+    }
+
+    function adicionarMarcadorSelecao(id, lat, lng) {
+        // MapLibre handles selection via highlightPoints message
+        return true;
+    }
+
+    function toggleSelecao(id, lat, lng) {
+        if (pontosSelecionados[id]) {
+            delete pontosSelecionados[id];
+        } else {
+            pontosSelecionados[id] = { id, lat, lng };
+        }
+        atualizarContadorSelecao();
+        enviarSelecaoParaIframe();
+    }
+
+    function limparSelecao() {
+        pontosSelecionados = {};
+        atualizarContadorSelecao();
+        enviarSelecaoParaIframe();
+        const iframe = document.getElementById('map-frame');
+        if (iframe && iframe.contentWindow) {
+            iframe.contentWindow.postMessage({ action: 'clearSelection' }, '*');
+        }
+        fecharPoligono();
+    }
+
+    function processarPoligonoDesenhado(poligono) {
+        if (!todosOsPontos || !todosOsPontos.length) { alert('Não há pontos disponíveis.'); return; }
+        const poligonoFormatado = poligono.map(c => [c.lat, c.lng]);
+        const pontosAntes = Object.keys(pontosSelecionados).length;
+        
+        todosOsPontos.forEach(ponto => {
+            const lat = ponto.lat;
+            const lon = ponto.lon || ponto.lng;
+            try {
+                if (pointInPolygon([lat, lon], poligonoFormatado) && !pontosSelecionados[ponto.id]) {
+                    pontosSelecionados[ponto.id] = { id: ponto.id, lat, lng: lon };
+                }
+            } catch (e) { console.error('Erro point-in-polygon:', e); }
+        });
+        
+        atualizarContadorSelecao();
+        enviarSelecaoParaIframe();
+        resetPolygonUI();
+        
+        const adicionados = Object.keys(pontosSelecionados).length - pontosAntes;
+        alert(adicionados > 0 ? `${adicionados} pontos adicionados à seleção.` : 'Nenhum ponto encontrado na área.');
+    }
+
+    // ======================== EXPORT FUNCTIONS ========================
+    function downloadMapa() {
+        const ids = Object.keys(pontosSelecionados);
+        if (!ids.length) { alert('Selecione pelo menos um ponto.'); return; }
+        const form = document.createElement('form');
+        form.method = 'POST'; form.action = '/visualizar_mapa_selecionados'; form.target = '_blank';
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = 'pontos_selecionados'; input.value = JSON.stringify(ids);
+        form.appendChild(input); document.body.appendChild(form); form.submit(); document.body.removeChild(form);
+    }
+
+    function exportarSelecaoTXT() {
+        const ids = Object.keys(pontosSelecionados);
+        if (!ids.length) { alert('Selecione pelo menos um ponto.'); return; }
+        fetch('{{ url_for("exportar_selecao_txt") }}', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids })
+        }).then(r => r.json()).then(data => {
+            if (data.success) {
+                const link = document.createElement('a');
+                link.href = data.download_url; link.download = data.download_url.split('/').pop();
+                document.body.appendChild(link); link.click(); document.body.removeChild(link);
+                alert(data.message);
+            } else { alert('Erro: ' + (data.error || 'Desconhecido')); }
+        }).catch(e => { console.error(e); alert('Erro ao exportar.'); });
+    }
+
+    function setExportLoading(v) {
+        const s = document.getElementById('export-loading');
+        const b = document.getElementById('btn-exportar-excel');
+        if (s) s.style.display = v ? 'inline-block' : 'none';
+        if (b) b.disabled = v;
+    }
+
+    function exportarSelecaoExcel() {
+        const ids = Object.keys(pontosSelecionados);
+        if (!ids.length) { alert('Selecione pelo menos um ponto.'); return; }
+        const num = prompt('Digite o número da atividade:');
+        if (!num || !num.trim()) { alert('Número da atividade obrigatório.'); return; }
+        setExportLoading(true);
+        fetch('{{ url_for("exportar_selecao_excel") }}', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids, numero_atividade: num.trim() })
+        }).then(r => r.json()).then(data => {
+            if (data.success) {
+                const link = document.createElement('a');
+                link.href = data.download_url; link.download = data.download_url.split('/').pop();
+                document.body.appendChild(link); link.click(); document.body.removeChild(link);
+                alert(data.message);
+            } else { alert('Erro: ' + (data.message || 'Desconhecido')); }
+        }).catch(e => { console.error(e); alert('Erro ao exportar.'); })
+        .finally(() => setExportLoading(false));
+    }
+
+    function exportarSelecaoImagem() {
+        const pontos = Object.values(pontosSelecionados);
+        if (!pontos.length) { alert('Selecione pelo menos um ponto.'); return; }
+        const num = prompt('Digite o número da atividade:');
+        if (!num || !num.trim()) { alert('Número da atividade obrigatório.'); return; }
+        if (confirm('Deseja realizar o download do mapa com os pontos selecionados?')) {
+            fetch('{{ url_for("exportar_selecao_imagem") }}', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pontos, atividade: num.trim() })
+            }).then(r => r.json()).then(data => {
+                if (data.success) { window.open(data.view_url, '_blank'); alert(data.message); }
+                else { alert('Erro: ' + (data.error || 'Desconhecido')); }
+            }).catch(e => { console.error(e); alert('Erro ao exportar.'); });
+        }
+    }
+
+    // ======================== MESSAGE LISTENER ========================
+    window.addEventListener('message', function(event) {
+        const action = event.data && event.data.action;
+        if (!action) return;
+        if (action === 'polygonDrawn') { processarPoligonoDesenhado(event.data.polygon); }
+        if (action === 'closePolygonViaKey') { fecharPoligono(); }
+    });
+
+    document.addEventListener('keydown', function(event) {
+        if (!modoDesenhoAtivo) return;
+        const t = event.target;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+        if (event.key.toLowerCase() === 'x') { event.preventDefault(); fecharPoligono(); }
+    });
+
+    // ======================== DATA UPDATE ========================
+    function iniciarAtualizacaoDados() {
+        const modal = new bootstrap.Modal(document.getElementById('atualizarDadosModal'));
+        modal.show();
+        document.getElementById('atualizar-dados-spinner').style.display = 'none';
+        document.getElementById('atualizar-dados-mensagem').style.display = 'block';
+        document.getElementById('atualizar-dados-resultado').style.display = 'none';
+        document.getElementById('atualizar-dados-erro').style.display = 'none';
+        document.getElementById('btn-confirmar-atualizacao').style.display = 'block';
+    }
+
+    function confirmarAtualizacaoDados() {
+        document.getElementById('atualizar-dados-spinner').style.display = 'block';
+        document.getElementById('atualizar-dados-mensagem').style.display = 'none';
+        document.getElementById('atualizar-dados-resultado').style.display = 'none';
+        document.getElementById('atualizar-dados-erro').style.display = 'none';
+        document.getElementById('btn-confirmar-atualizacao').style.display = 'none';
+        
+        fetch('{{ url_for("atualizar_dados") }}', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+        }).then(r => r.json()).then(data => {
+            document.getElementById('atualizar-dados-spinner').style.display = 'none';
+            if (data.success) {
+                document.getElementById('atualizar-dados-resultado').textContent = data.message;
+                document.getElementById('atualizar-dados-resultado').style.display = 'block';
+                monitorarStatusAtualizacao();
+            } else {
+                document.getElementById('atualizar-dados-erro').textContent = data.message;
+                document.getElementById('atualizar-dados-erro').style.display = 'block';
+            }
+        }).catch(e => {
+            document.getElementById('atualizar-dados-spinner').style.display = 'none';
+            document.getElementById('atualizar-dados-erro').textContent = 'Erro ao processar.';
+            document.getElementById('atualizar-dados-erro').style.display = 'block';
+        });
+    }
+
+    function monitorarStatusAtualizacao() {
+        const intervalo = setInterval(() => {
+            fetch('{{ url_for("status_atualizacao") }}').then(r => r.json()).then(data => {
+                if (!data.processando) {
+                    clearInterval(intervalo);
+                    const el = document.getElementById('atualizar-dados-resultado');
+                    el.textContent = 'Atualização concluída! Recarregue a página.';
+                    const btn = document.createElement('button');
+                    btn.className = 'btn btn-primary mt-3'; btn.textContent = 'Recarregar';
+                    btn.style.cssText = 'background:var(--primary);border-color:var(--primary)';
+                    btn.onclick = () => window.location.reload();
+                    el.appendChild(document.createElement('br'));
+                    el.appendChild(btn);
+                }
+            }).catch(e => console.error(e));
+        }, 5000);
+    }
+
+    document.getElementById('btn-confirmar-atualizacao').addEventListener('click', confirmarAtualizacaoDados);
+
+    // ======================== METRICS / DATA PAGE ========================
+    let metricasCarregadas = false;
+
+    function carregarMetricas() {
+        if (metricasCarregadas) return;
+        
+        fetch('{{ url_for("get_metricas") }}')
+        .then(r => r.json())
+        .then(data => {
+            metricasCarregadas = true;
+            document.getElementById('m-total-postes').textContent = formatNum(data.total_postes);
+            document.getElementById('m-postes-proprios').textContent = formatNum(data.postes_proprios);
+            document.getElementById('m-total-pontos').textContent = formatNum(data.total_pontos_ocupacao);
+            document.getElementById('m-pontos-disponiveis').textContent = formatNum(data.pontos_disponiveis);
+            document.getElementById('m-pontos-ocupados').textContent = formatNum(data.pontos_ocupados);
+            document.getElementById('m-taxa-ocupacao').textContent = data.taxa_ocupacao + '%';
+            document.getElementById('m-possiveis').textContent = formatNum(data.possiveis_disponiveis);
+            document.getElementById('m-indisponiveis').textContent = formatNum(data.indisponiveis);
+            
+            // Populate table
+            const tbody = document.getElementById('city-table-body');
+            tbody.innerHTML = '';
+            if (data.por_municipio && data.por_municipio.length) {
+                data.por_municipio.forEach(m => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td><strong>${m.municipio}</strong></td>
+                        <td>${formatNum(m.total)}</td>
+                        <td>${formatNum(m.proprios)}</td>
+                        <td>${formatNum(m.pontos_totais)}</td>
+                        <td>${formatNum(m.ocupados)}</td>
+                        <td>${formatNum(m.disponiveis)}</td>
+                        <td>${formatNum(m.possiveis)}</td>
+                        <td>${m.taxa}%</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } else {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:40px">Nenhum dado encontrado</td></tr>';
+            }
+        })
+        .catch(e => {
+            console.error('Erro ao carregar métricas:', e);
+            document.getElementById('city-table-body').innerHTML = '<tr><td colspan="8" style="text-align:center;color:#dc3545;padding:40px">Erro ao carregar dados</td></tr>';
+        });
+    }
+
+    function formatNum(n) {
+        return (n || 0).toLocaleString('pt-BR');
+    }
+
+    function filtrarTabela() {
+        const term = document.getElementById('table-search').value.toLowerCase();
+        const rows = document.querySelectorAll('#city-table-body tr');
+        rows.forEach(row => {
+            const text = row.textContent.toLowerCase();
+            row.style.display = text.includes(term) ? '' : 'none';
+        });
+    }
+
+    // ======================== GLOBAL EXPORTS ========================
+    window.carregarMapa = carregarMapa;
+    window.voltarParaFiltros = voltarParaFiltros;
+    window.toggleSelecao = toggleSelecao;
+    window.limparSelecao = limparSelecao;
+    window.exportarSelecaoTXT = exportarSelecaoTXT;
+    window.exportarSelecaoExcel = exportarSelecaoExcel;
+    window.exportarSelecaoImagem = exportarSelecaoImagem;
+    window.toggleModoDesenho = toggleModoDesenho;
+    window.fecharPoligono = fecharPoligono;
+    window.finalizarPoligono = finalizarPoligono;
+    window.criarGeocoderNavbar = criarGeocoderNavbar;
+
+    function mostrarDetalhes(pontoId) {
+        const modal = new bootstrap.Modal(document.getElementById('pontoDetalhesModal'));
+        modal.show();
+        document.getElementById('loading-spinner').style.display = 'block';
+        document.getElementById('ponto-detalhes').style.display = 'none';
+        document.getElementById('erro-detalhes').style.display = 'none';
+        
+        fetch(`{{ url_for('get_ponto_detalhes', ponto_id=0) }}`.replace('0', pontoId))
+        .then(response => {
+            if (!response.ok) throw new Error('Erro');
+            return response.json();
+        })
+        .then(data => {
+            document.getElementById('ponto-id').textContent = data.original_id;
+            const sb = document.getElementById('ponto-status');
+            sb.textContent = data.status_descricao;
+            sb.style.backgroundColor = data.status_color;
+            document.getElementById('ponto-municipio').textContent = data.municipio;
+            document.getElementById('ponto-empresa').textContent = data.empresa;
+            document.getElementById('ponto-coordenadas').textContent = `Lat: ${data.latitude}, Lng: ${data.longitude}`;
+            document.getElementById('ponto-ocupantes').textContent = data.ocupantes || 'N/A';
+            document.getElementById('ponto-empresas-ocupantes').textContent = data.empresas_ocupantes || 'Nenhuma';
+            document.getElementById('ponto-qtd-empresas').textContent = data.qtd_empresas_ocupantes || 0;
+            document.getElementById('ponto-atividade').textContent = data.atividade || 'N/A';
+            document.getElementById('loading-spinner').style.display = 'none';
+            document.getElementById('ponto-detalhes').style.display = 'block';
+        })
+        .catch(e => {
+            document.getElementById('loading-spinner').style.display = 'none';
+            document.getElementById('erro-detalhes').style.display = 'block';
+        });
+    }
+    window.mostrarDetalhes = mostrarDetalhes;
+    </script>
+</body>
+</html>

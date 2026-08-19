@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAPA DE ESTRUTURAS</title>
+    <link rel="icon" href="{{ url_for('static', filename='logo.png') }}">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap">
+    <style>
+        :root {
+            --primary-color: #e85d04;
+            --secondary-color: #f48c06;
+            --accent-color: #ffba08;
+            --text-color: #333;
+            --bg-color: #f5f5f5;
+            --blue-accent: #0077b6;
+            --green-accent: #38b000;
+            --red-accent: #d00000;
+            --purple-accent: #7209b7;
+        }
+        
+        body {
+            background: #0a1628;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Poppins', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        /* ═══════ ANIMATED BACKGROUND ═══════ */
+        .bg-canvas {
+            position: fixed; inset: 0; z-index: 0; overflow: hidden;
+            background: linear-gradient(160deg, #0a1628 0%, #0d2137 40%, #0f2b46 70%, #0a1628 100%);
+        }
+        .grid-overlay {
+            position: absolute; inset: 0;
+            background-image:
+                linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .glow-orb {
+            position: absolute; border-radius: 50%; filter: blur(80px); opacity: .35;
+            background: radial-gradient(circle, rgba(230,108,55,.6), transparent 70%);
+            animation: orbFloat 12s ease-in-out infinite alternate;
+        }
+        @keyframes orbFloat {
+            0% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(30px, -20px) scale(1.1); }
+            100% { transform: translate(-20px, 15px) scale(0.95); }
+        }
+        .arc-line {
+            position: absolute; height: 2px;
+            background: linear-gradient(90deg, transparent, rgba(230,108,55,.5), rgba(0,180,216,.4), transparent);
+            animation: arcPulse 6s ease-in-out infinite;
+            border-radius: 2px;
+        }
+        @keyframes arcPulse {
+            0%, 100% { opacity: 0; transform: scaleX(0.3); }
+            50% { opacity: .7; transform: scaleX(1); }
+        }
+        .power-lines {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 200px;
+            opacity: .12;
+        }
+        
+        .container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+        }
+        
+        .login-container {
+            width: 550px;
+            padding: 40px;
+            background-color: white;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .login-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 5px;
+            background: linear-gradient(90deg, var(--primary-color), var(--blue-accent), var(--green-accent), var(--purple-accent));
+        }
+        
+        .login-container:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+        
+        .login-logo {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .login-logo img {
+            max-height: 120px;
+            margin-bottom: 20px;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));
+            transition: all 0.3s ease;
+        }
+        
+        .login-logo img:hover {
+            transform: scale(1.05);
+        }
+        
+        .login-logo h2 {
+            color: var(--primary-color);
+            font-weight: 700;
+            margin-bottom: 5px;
+            font-size: 28px;
+            letter-spacing: 1px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+        }
+        
+        .login-logo p {
+            color: var(--text-color);
+            opacity: 0.7;
+            font-size: 16px;
+        }
+        
+        .form-control {
+            border-radius: 10px;
+            padding: 14px 18px;
+            border: 2px solid #eee;
+            transition: all 0.3s;
+            font-size: 15px;
+            background-color: #f9f9f9;
+        }
+        
+        .form-control:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 0.25rem rgba(232, 93, 4, 0.25);
+            background-color: #fff;
+        }
+        
+        .input-group-text {
+            border-radius: 10px 0 0 10px;
+            border: 2px solid #eee;
+            border-right: none;
+            background-color: #f9f9f9;
+            color: var(--primary-color);
+            padding: 0 15px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(45deg, var(--primary-color), var(--secondary-color));
+            border: none;
+            border-radius: 10px;
+            padding: 14px 20px;
+            font-weight: 600;
+            transition: all 0.3s;
+            font-size: 16px;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 15px rgba(232, 93, 4, 0.3);
+        }
+        
+        .btn-primary:hover {
+            background: linear-gradient(45deg, var(--secondary-color), var(--primary-color));
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(232, 93, 4, 0.4);
+        }
+        
+        .btn-primary:active {
+            transform: translateY(0);
+            box-shadow: 0 4px 8px rgba(232, 93, 4, 0.4);
+        }
+        
+        .alert {
+            border-radius: 10px;
+            margin-bottom: 20px;
+            padding: 15px;
+            border-left: 4px solid;
+        }
+        
+        .alert-success {
+            background-color: rgba(56, 176, 0, 0.1);
+            border-left-color: var(--green-accent);
+        }
+        
+        .alert-danger {
+            background-color: rgba(208, 0, 0, 0.1);
+            border-left-color: var(--red-accent);
+        }
+        
+        .form-label {
+            font-weight: 600;
+            color: var(--text-color);
+            margin-bottom: 8px;
+            font-size: 15px;
+        }
+        
+        .form-text {
+            color: #6c757d;
+            font-size: 13px;
+            margin-top: 5px;
+        }
+        
+        .password-toggle {
+            cursor: pointer;
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--primary-color);
+            z-index: 10;
+            transition: all 0.2s;
+        }
+        
+        .password-toggle:hover {
+            color: var(--secondary-color);
+        }
+        
+        .nav-tabs {
+            border: none;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+        
+        .nav-tabs .nav-link {
+            border: none;
+            color: #6c757d;
+            font-weight: 600;
+            padding: 12px 25px;
+            border-radius: 10px;
+            transition: all 0.3s;
+            background-color: #f9f9f9;
+        }
+        
+        .nav-tabs .nav-link.active {
+            color: white;
+            background: linear-gradient(45deg, var(--primary-color), var(--secondary-color));
+            box-shadow: 0 4px 10px rgba(232, 93, 4, 0.3);
+        }
+        
+        .nav-tabs .nav-link:hover:not(.active) {
+            background-color: #f0f0f0;
+            color: var(--primary-color);
+        }
+        
+        .tab-content {
+            padding: 20px 0;
+        }
+        
+        .mb-3 {
+            margin-bottom: 20px !important;
+        }
+        
+        .mt-4 {
+            margin-top: 25px !important;
+        }
+    </style>
+</head>
+<body>
+    <!-- ═══════ ANIMATED BACKGROUND ═══════ -->
+    <div class="bg-canvas">
+      <div class="grid-overlay"></div>
+      <div class="glow-orb" style="width:400px;height:400px;top:10%;left:-5%;animation-duration:12s;"></div>
+      <div class="glow-orb" style="width:300px;height:300px;top:60%;right:-3%;animation-duration:15s;animation-delay:3s;"></div>
+      <div class="glow-orb" style="width:250px;height:250px;bottom:5%;left:30%;animation-duration:18s;animation-delay:6s;"></div>
+      <div class="arc-line" style="width:300px;top:20%;left:10%;animation-duration:6s;transform-origin:left;"></div>
+      <div class="arc-line" style="width:200px;top:50%;right:15%;animation-duration:8s;animation-delay:2s;transform-origin:right;"></div>
+      <div class="arc-line" style="width:250px;bottom:30%;left:40%;animation-duration:7s;animation-delay:4s;transform-origin:center;"></div>
+      <div class="arc-line" style="width:180px;top:70%;left:5%;animation-duration:9s;animation-delay:1s;transform-origin:left;"></div>
+      <svg class="power-lines" viewBox="0 0 1440 200" preserveAspectRatio="none" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="2">
+        <line x1="0" y1="100" x2="200" y2="100"/><line x1="200" y1="100" x2="200" y2="30"/><line x1="170" y1="50" x2="230" y2="50"/><line x1="175" y1="68" x2="225" y2="68"/><line x1="200" y1="30" x2="200" y2="10"/>
+        <line x1="200" y1="100" x2="500" y2="95"/><line x1="500" y1="95" x2="500" y2="25"/><line x1="470" y1="45" x2="530" y2="45"/><line x1="475" y1="63" x2="525" y2="63"/><line x1="500" y1="25" x2="500" y2="5"/>
+        <line x1="500" y1="95" x2="800" y2="90"/><line x1="800" y1="90" x2="800" y2="20"/><line x1="770" y1="40" x2="830" y2="40"/><line x1="775" y1="58" x2="825" y2="58"/><line x1="800" y1="20" x2="800" y2="0"/>
+        <line x1="800" y1="90" x2="1100" y2="95"/><line x1="1100" y1="95" x2="1100" y2="30"/><line x1="1070" y1="50" x2="1130" y2="50"/><line x1="1075" y1="68" x2="1125" y2="68"/><line x1="1100" y1="30" x2="1100" y2="10"/>
+        <line x1="1100" y1="95" x2="1440" y2="100"/>
+        <path d="M0,45 Q100,75 200,50" stroke-dasharray="4,3"/><path d="M0,63 Q100,93 200,68" stroke-dasharray="4,3"/>
+        <path d="M200,50 Q350,80 500,45" stroke-dasharray="4,3"/><path d="M200,68 Q350,98 500,63" stroke-dasharray="4,3"/>
+        <path d="M500,45 Q650,75 800,40" stroke-dasharray="4,3"/><path d="M500,63 Q650,93 800,58" stroke-dasharray="4,3"/>
+        <path d="M800,40 Q950,70 1100,50" stroke-dasharray="4,3"/><path d="M800,58 Q950,88 1100,68" stroke-dasharray="4,3"/>
+        <path d="M1100,50 Q1270,80 1440,55" stroke-dasharray="4,3"/><path d="M1100,68 Q1270,98 1440,73" stroke-dasharray="4,3"/>
+      </svg>
+    </div>
+
+    <div class="container">
+        <div class="login-container">
+                    <div class="login-logo">
+                        <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo">
+                        <h2>MAPA DE ESTRUTURAS</h2>
+                        <p>Sistema de gerenciamento e visualização</p>
+                    </div>
+                    
+                    <ul class="nav nav-tabs" id="loginTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="login-tab" data-bs-toggle="tab" data-bs-target="#login-content" type="button" role="tab" aria-controls="login-content" aria-selected="true">Login</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="change-password-tab" data-bs-toggle="tab" data-bs-target="#change-password-content" type="button" role="tab" aria-controls="change-password-content" aria-selected="false">Alterar Senha</button>
+                        </li>
+                    </ul>
+                    
+                    {% with messages = get_flashed_messages(with_categories=true) %}
+                        {% if messages %}
+                            {% for category, message in messages %}
+                                <div class="alert alert-{{ category if category != 'error' else 'danger' }}">
+                                    {{ message }}
+                                </div>
+                            {% endfor %}
+                        {% endif %}
+                    {% endwith %}
+                    
+                    <div class="tab-content" id="loginTabsContent">
+                        <div class="tab-pane fade show active" id="login-content" role="tabpanel" aria-labelledby="login-tab">
+                            <form method="POST" action="{{ url_for('login') }}">
+                                {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                                <div class="mb-3">
+                                    <label for="username" class="form-label">Usuário</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="bi bi-person"></i></span>
+                                        <input type="text" class="form-control" id="username" name="username" placeholder="Digite seu usuário" required>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="password" class="form-label">Senha</label>
+                                    <div class="input-group position-relative">
+                                        <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                                        <input type="password" class="form-control" id="password" name="password" placeholder="Digite sua senha" required>
+                                        <i class="bi bi-eye-slash password-toggle" id="togglePassword"></i>
+                                    </div>
+                                </div>
+                                <div class="d-grid gap-2 mt-4">
+                                    <button type="submit" class="btn btn-primary">Entrar no Sistema</button>
+                                </div>
+                            </form>
+                        </div>
+                        
+                        <div class="tab-pane fade" id="change-password-content" role="tabpanel" aria-labelledby="change-password-tab">
+                            <form method="POST" action="{{ url_for('change_password') }}">
+                                <div class="mb-3">
+                                    <label for="username_change" class="form-label">Usuário</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="bi bi-person"></i></span>
+                                        <input type="text" class="form-control" id="username_change" name="username" placeholder="Digite seu usuário" required>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="current_password" class="form-label">Senha Atual</label>
+                                    <div class="input-group position-relative">
+                                        <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                                        <input type="password" class="form-control" id="current_password" name="current_password" placeholder="Digite sua senha atual" required>
+                                        <i class="bi bi-eye-slash password-toggle" id="toggleCurrentPassword"></i>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="new_password" class="form-label">Nova Senha</label>
+                                    <div class="input-group position-relative">
+                                        <span class="input-group-text"><i class="bi bi-shield-lock"></i></span>
+                                        <input type="password" class="form-control" id="new_password" name="new_password" placeholder="Digite sua nova senha" required>
+                                        <i class="bi bi-eye-slash password-toggle" id="toggleNewPassword"></i>
+                                    </div>
+                                    <div class="form-text">A senha deve ter pelo menos 6 caracteres.</div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="confirm_password" class="form-label">Confirmar Nova Senha</label>
+                                    <div class="input-group position-relative">
+                                        <span class="input-group-text"><i class="bi bi-shield-check"></i></span>
+                                        <input type="password" class="form-control" id="confirm_password" name="confirm_password" placeholder="Confirme sua nova senha" required>
+                                        <i class="bi bi-eye-slash password-toggle" id="toggleConfirmPassword"></i>
+                                    </div>
+                                </div>
+                                <div class="d-grid gap-2 mt-4">
+                                    <button type="submit" class="btn btn-primary">Alterar Senha</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Função para alternar a visibilidade da senha
+        function setupPasswordToggle(toggleId, passwordId) {
+            const toggle = document.getElementById(toggleId);
+            const password = document.getElementById(passwordId);
+            
+            if (toggle && password) {
+                toggle.addEventListener('click', function() {
+                    const type = password.getAttribute('type') === 'password' ? 'text' : 'password';
+                    password.setAttribute('type', type);
+                    
+                    // Alterna o ícone
+                    this.classList.toggle('bi-eye');
+                    this.classList.toggle('bi-eye-slash');
+                });
+            }
+        }
+        
+        // Configurar todos os toggles de senha
+        document.addEventListener('DOMContentLoaded', function() {
+            setupPasswordToggle('togglePassword', 'password');
+            setupPasswordToggle('toggleCurrentPassword', 'current_password');
+            setupPasswordToggle('toggleNewPassword', 'new_password');
+            setupPasswordToggle('toggleConfirmPassword', 'confirm_password');
+            
+            // Validação de senhas iguais
+            const newPassword = document.getElementById('new_password');
+            const confirmPassword = document.getElementById('confirm_password');
+            const changePasswordForm = document.querySelector('#change-password-content form');
+            
+            if (changePasswordForm && newPassword && confirmPassword) {
+                changePasswordForm.addEventListener('submit', function(event) {
+                    if (newPassword.value !== confirmPassword.value) {
+                        event.preventDefault();
+                        alert('As senhas não coincidem. Por favor, verifique.');
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+</html>
